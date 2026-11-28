@@ -154,6 +154,7 @@ open "Sessions Board.app" --args --demo "$PWD/demo-fixture" <local_… session i
 | `TopicReader.swift` | Lanes: plans, agent meta files, verdicts, waves, needs-you rules |
 | `index.html` | The whole UI |
 | `build.sh` | `swiftc` → `Sessions Board.app`, signed ad hoc |
+| `icon/` | App icon: `icon.svg` (source), `icon-1024.png`, and `AppIcon.icns` that `build.sh` puts in the app |
 
 The app is written in Swift (Cocoa + WKWebView), with one HTML page for the UI. It has no
 dependencies and no Xcode project. The visual style takes after

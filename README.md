@@ -64,7 +64,7 @@ right-click it and choose **Open** the first time.
 | Section | Shows |
 |---|---|
 | Needs you | Lane alerts only; hidden when there are none |
-| Waiting | Unread chats from the last 24h that aren't busy |
+| Waiting | Chats waiting for you to approve a tool call (first), then unread chats from the last 24h that aren't busy |
 | Running | Running chats, chats with background tasks, and paused chats, sorted by highest 1h usage first |
 | Pinned | Your pins that aren't already shown above |
 | Older unread | Collapsed: unread chats older than 24h |
@@ -87,6 +87,11 @@ How it decides each status:
 - **Running** has two signals. It's running if the app's own turn stamp is still open, **or** the
   transcript's last turn hasn't closed while the chat's process is alive. The second signal catches
   turns started by a background task's notification rather than by you.
+- **Approve** means a running chat is most likely stuck on a permission prompt. The board can't
+  read that from the app directly, so it infers it. The last tool call must have no result yet,
+  and the transcript must not have moved since. For Bash, no new child process has started since
+  the call, after 10s. For fast tools like Edit, Write and Read, 10s have passed. For web and MCP
+  tools, 90s have passed. Agents are never counted.
 - **Background** is an `Agent`, `Monitor` or `run_in_background` Bash launch from the last 6h that
   hasn't reported back yet.
 - **Usage** is deduplicated by message id and weighted roughly by cost: input ×1, 5-minute cache
@@ -146,7 +151,8 @@ dependencies and no Xcode project. The visual style takes after
 
 ## Known gaps
 
-- A chat waiting on a **permission prompt** shows as Running, not Waiting.
+- The permission-prompt check is a guess. An MCP or web tool that takes over 90s can be
+  mislabelled Approve until it finishes.
 - Background tasks are found only in the last 1 MB of a transcript.
 - Usage weights don't depend on the model.
 - Search has no tolerance for typos or synonyms.

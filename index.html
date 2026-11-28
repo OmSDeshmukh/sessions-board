@@ -313,7 +313,10 @@ const mark = (html, q) => {
 
 // Busy = the main turn is running, or background work (agent / shell / monitor) is still going.
 // Paused chats stay with the busy ones (under Running), so you can find them and press play.
-const busy = s => s.running || s.paused || (s.background || []).length > 0;
+// A chat waiting for you to approve a tool call is never busy: its turn is stuck on you.
+const busy = s => !s.permission && (s.running || s.paused || (s.background || []).length > 0);
+const waitingOnYou = s => s.unread || !!s.permission;
+const toolName = t => String(t || "").replace(/^mcp__[^_]+__/, "");
 const working = s => busy(s) && !s.paused;
 
 // Token usage, weighted by what each kind of token costs (see ChatIndex.swift).
@@ -335,6 +338,7 @@ const where = s => s.section ? `${esc(s.section)} <i>${esc(s.folder || "")}</i>`
 
 function kind(s, pinned) {
   if (s.paused) return { cls: "paused", label: "Paused" };
+  if (s.permission) return { cls: "input", label: "Approve" };
   if (s.running) return { cls: "running", label: "Running" };
   if (busy(s)) return { cls: "running", label: "Background" };
   if (s.unread) {
@@ -396,7 +400,7 @@ function laneRows(s) {
 function tile(s, pins, hit) {
   const pinned = pins.has(s.id);
   const k = kind(s, pinned);
-  const ask = s.unread && s.needsAction;
+  const ask = s.permission ? `Waiting for you to approve ${toolName(s.permission)}` : s.unread && s.needsAction;
   const bg = !s.running && (s.background || []).length
     ? (s.background.length > 1 ? `${s.background.length} background tasks: ` : "Background: ") + s.background.join(" · ") : "";
   const q = query();
@@ -466,15 +470,15 @@ function draw() {
     }
   } else {
     // Unread from the last 24h are tiles; older unread fold into a collapsed section.
-    const unreadAll = state.sessions.filter(s => s.unread && !busy(s));
+    const unreadAll = state.sessions.filter(s => waitingOnYou(s) && !busy(s));
     const needs = unreadAll.filter(s => state.now - s.activity < DAY);
     const older = unreadAll.filter(s => state.now - s.activity >= DAY);
     // Heaviest burners first, so it's obvious what to pause.
     const running = state.sessions.filter(busy).sort((a, b) => (b.u1 || 0) - (a.u1 || 0) || b.activity - a.activity);
-    const pinnedOnly = state.sessions.filter(s => pins.has(s.id) && !busy(s) && !s.unread)
+    const pinnedOnly = state.sessions.filter(s => pins.has(s.id) && !busy(s) && !waitingOnYou(s))
       .sort((a, b) => state.pins.indexOf(a.id) - state.pins.indexOf(b.id));
     // Within "Waiting": asks first, then review, then done.
-    const rank = s => (s.needsAction || s.category === "blocked") ? 0 : s.category === "review_ready" ? 1 : 2;
+    const rank = s => s.permission ? -1 : (s.needsAction || s.category === "blocked") ? 0 : s.category === "review_ready" ? 1 : 2;
     needs.sort((a, b) => rank(a) - rank(b) || b.activity - a.activity);
     html = sec("Waiting", needs, "", "Nothing waiting on you.") +
       sec("Running", running, "", "No session is working right now.") +
@@ -489,7 +493,7 @@ function draw() {
 }
 
 function drawCounts() {
-  const recentWaiting = state.sessions.filter(s => s.unread && !busy(s) && state.now - s.activity < DAY).length;
+  const recentWaiting = state.sessions.filter(s => waitingOnYou(s) && !busy(s) && state.now - s.activity < DAY).length;
   $("counts").innerHTML =
     `<span><b>${recentWaiting}</b> waiting</span><span><b>${state.sessions.filter(working).length}</b> running</span>` +
     (state.sessions.some(s => s.paused) ? `<span><b>${state.sessions.filter(s => s.paused).length}</b> paused</span>` : "") +

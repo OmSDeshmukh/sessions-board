@@ -20,15 +20,21 @@ final class Processes {
     private(set) var pidOf: [String: Int32] = [:]
     private(set) var paused: Set<String> = []
     private var pausedByUs: Set<Int32> = []
+    /// Start times (epoch s) of each chat's direct child processes: a Bash tool call runs as one,
+    /// so "no child since the call" means the call hasn't started, e.g. it's waiting for approval.
+    private(set) var childStartsOf: [String: [Double]] = [:]
 
     /// Re-reads the process table (cheap: one `ps`); looks up the chat of new processes once.
     func refresh() {
         var stopped: [Int32: Bool] = [:]
-        for line in run("/bin/ps", ["-axo", "pid=,stat=,command="]).split(separator: "\n") {
+        var childStarts: [Int32: [Double]] = [:]   // parent pid -> children's start times
+        let now = Date().timeIntervalSince1970
+        for line in run("/bin/ps", ["-axo", "pid=,ppid=,etime=,stat=,command="]).split(separator: "\n") {
+            let parts = line.split(separator: " ", maxSplits: 4, omittingEmptySubsequences: true)
+            guard parts.count >= 4, let pid = Int32(parts[0]), let ppid = Int32(parts[1]) else { continue }
+            if let age = Processes.seconds(parts[2]) { childStarts[ppid, default: []].append(now - age) }
             guard Processes.isClaudeProcess(line) else { continue }
-            let parts = line.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: true)
-            guard parts.count >= 2, let pid = Int32(parts[0]) else { continue }
-            stopped[pid] = parts[1].hasPrefix("T")
+            stopped[pid] = parts[3].hasPrefix("T")
         }
         sessionOfPid = sessionOfPid.filter { stopped[$0.key] != nil }
         pausedByUs = pausedByUs.filter { stopped[$0] != nil }
@@ -41,6 +47,7 @@ final class Processes {
             pids[sid] = pid
         }
         pidOf = pids
+        childStartsOf = pids.mapValues { childStarts[$0] ?? [] }
         paused = Set(pids.filter { stopped[$0.value] == true }.keys)
     }
 
@@ -60,6 +67,18 @@ final class Processes {
     func resumeAllPausedByUs() {
         for pid in pausedByUs { kill(pid, SIGCONT) }
         pausedByUs.removeAll()
+    }
+
+    /// `ps` elapsed time, "[[dd-]hh:]mm:ss", in seconds.
+    static func seconds(_ etime: Substring) -> Double? {
+        let dayParts = etime.split(separator: "-")
+        let days = dayParts.count == 2 ? Double(dayParts[0]) ?? 0 : 0
+        var total = 0.0
+        for f in (dayParts.last ?? "").split(separator: ":") {
+            guard let v = Double(f) else { return nil }
+            total = total * 60 + v
+        }
+        return days * 86400 + total
     }
 
     /// The Claude Code binary the desktop app runs for each chat (not its launcher wrapper).

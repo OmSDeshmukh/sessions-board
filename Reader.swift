@@ -57,7 +57,14 @@ final class SessionReader {
     private let root: URL
     private var cache: [String: Cached] = [:]            // session file path -> parsed summary
     private let transcripts = TranscriptIndex()
-    private var bgCache: [String: (Date, [String], Bool)] = [:]  // transcript path -> (mtime, live background task names, turn open)
+    struct TranscriptState {
+        var live: [String] = []          // background tasks still in flight
+        var turnOpen = false
+        var pendingTool = ""             // a main-chain tool call with no result yet (latest one)
+        var pendingAt: Double = 0        // when the oldest unanswered call was made (epoch s)
+        var mtime: Double = 0            // when the transcript last changed (epoch s)
+    }
+    private var bgCache: [String: (Date, TranscriptState)] = [:]  // transcript path -> (mtime, state)
 
     init() {
         root = FileManager.default.homeDirectoryForCurrentUser
@@ -148,6 +155,9 @@ final class SessionReader {
         let t = transcriptState(url)
         s["background"] = t.live
         s["turnOpen"] = t.turnOpen
+        if t.turnOpen && !t.pendingTool.isEmpty {
+            s["pendingTool"] = t.pendingTool; s["pendingAt"] = t.pendingAt; s["transcriptAt"] = t.mtime
+        }
         return s
     }
 
@@ -188,12 +198,19 @@ final class SessionReader {
     /// <status> yet, no TaskStop of its task id, and (for a Monitor) not past its expiry.
     /// Launch and finish are matched by tool-use id or task id. Launches older than 6h are
     /// ignored (if the app quit, the task died without a notification).
-    private func transcriptState(_ url: URL) -> (live: [String], turnOpen: Bool) {
+    /// Also the main-chain tool calls still waiting for their result, so the board can tell a chat
+    /// stuck on a permission prompt from one that is working (see AppDelegate.awaitingPermission).
+    private func transcriptState(_ url: URL) -> TranscriptState {
         guard let mtime = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
-        else { return ([], false) }
-        if let (m, cached, open) = bgCache[url.path], m == mtime { return (cached, open && Date().timeIntervalSince(m) < 6 * 3600) }
-        guard let tail = readChunk(url, max: 1024 * 1024, fromEnd: true) else { return ([], false) }
+        else { return TranscriptState() }
+        if let (m, cached) = bgCache[url.path], m == mtime {
+            var c = cached
+            c.turnOpen = c.turnOpen && Date().timeIntervalSince(m) < 6 * 3600
+            return c
+        }
+        guard let tail = readChunk(url, max: 1024 * 1024, fromEnd: true) else { return TranscriptState() }
         var open = false
+        var pending: [String: (name: String, at: Double)] = [:]   // tool-use id -> tool, call time
 
         var launched: [(id: String, name: String, desc: String, at: Date)] = []
         var confirmed = Set<String>()
@@ -209,9 +226,19 @@ final class SessionReader {
         }
         let iso = ISO8601DateFormatter(); iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         for d in jsonLines(tail) {
-            if (d["isSidechain"] as? Bool) != true { open = SessionReader.turnOpen(d, open) }
             let blocks = (d["message"] as? [String: Any])?["content"] as? [[String: Any]] ?? []
             let at = (d["timestamp"] as? String).flatMap { iso.date(from: $0) } ?? .distantPast
+            if (d["isSidechain"] as? Bool) != true {
+                open = SessionReader.turnOpen(d, open)
+                if !open { pending.removeAll() }
+                for b in blocks {
+                    if (b["type"] as? String) == "tool_use", let id = b["id"] as? String {
+                        pending[id] = (b["name"] as? String ?? "", at.timeIntervalSince1970)
+                    } else if (b["type"] as? String) == "tool_result", let id = b["tool_use_id"] as? String {
+                        pending[id] = nil
+                    }
+                }
+            }
             for b in blocks {
                 if (b["type"] as? String) == "tool_use", let id = b["id"] as? String, let name = b["name"] as? String {
                     let input = b["input"] as? [String: Any] ?? [:]
@@ -253,8 +280,13 @@ final class SessionReader {
             .map { $0.desc }
         // Stale guard: an open turn whose transcript hasn't moved in 6h is a dead one.
         if now.timeIntervalSince(mtime) > 6 * 3600 { open = false }
-        bgCache[url.path] = (mtime, live, open)
-        return (live, open)
+        var st = TranscriptState(live: live, turnOpen: open, mtime: mtime.timeIntervalSince1970)
+        if open, let latest = pending.values.max(by: { $0.at < $1.at }) {
+            st.pendingTool = latest.name
+            st.pendingAt = pending.values.map(\.at).min() ?? latest.at
+        }
+        bgCache[url.path] = (mtime, st)
+        return st
     }
 
     private func summarize(_ url: URL) -> [String: Any]? {

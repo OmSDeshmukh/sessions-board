@@ -69,6 +69,13 @@ final class Board {
             // a crash leaves an open turn behind forever.
             if (s["turnOpen"] as? Bool) == true && procs.pidOf[id] != nil { c["running"] = true }
             c["turnOpen"] = nil
+            // Looks busy but is really waiting for you to approve a tool call.
+            if (c["running"] as? Bool) == true, (c["paused"] as? Bool) != true,
+               let tool = AppDelegate.awaitingPermission(s, children: procs.childStartsOf[id], now: now.timeIntervalSince1970) {
+                c["running"] = false
+                c["permission"] = tool
+            }
+            c["pendingTool"] = nil; c["pendingAt"] = nil; c["transcriptAt"] = nil
             return c
         }
 
@@ -180,13 +187,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         }
     }
 
+    /// The tool a running chat is waiting on you to approve, if it looks like a permission prompt.
+    /// Nothing in Claude's files says so directly, so it's inferred: the main chain's last tool call
+    /// has no result, the transcript hasn't moved since, and
+    ///  - Bash / PowerShell: no new child process has started since the call (a running command is one);
+    ///  - in-process tools that finish in a moment (Edit, Write, Read…): 10 s with no result;
+    ///  - web and MCP tools, which can legitimately take a while: 90 s with no result.
+    /// Agents, skills and the like run for as long as they need, so they're never counted.
+    static func awaitingPermission(_ s: [String: Any], children: [Double]?, now: Double) -> String? {
+        guard let tool = s["pendingTool"] as? String, !tool.isEmpty,
+              let at = s["pendingAt"] as? Double, let children else { return nil }
+        let quiet = now - max(at, s["transcriptAt"] as? Double ?? at)
+        switch tool {
+        case "Bash", "PowerShell":
+            return quiet > 10 && !children.contains { $0 >= at - 2 } ? tool : nil
+        case "Edit", "MultiEdit", "Write", "NotebookEdit", "Read", "Glob", "Grep", "LS":
+            return quiet > 10 ? tool : nil
+        case "WebFetch", "WebSearch":
+            return quiet > 90 ? tool : nil
+        default:
+            return tool.hasPrefix("mcp__") && quiet > 90 ? tool : nil
+        }
+    }
+
     /// Sends sessions, pins and search hits to the page. Runs on `work`.
     func push() {
         let now = Date().timeIntervalSince1970 * 1000
-        let busy = { (s: [String: Any]) in (s["running"] as? Bool) == true || !((s["background"] as? [String])?.isEmpty ?? true) }
+        let busy = { (s: [String: Any]) in s["permission"] == nil && ((s["running"] as? Bool) == true || !((s["background"] as? [String])?.isEmpty ?? true)) }
         // Dock badge = blue-dot sessions from the last 24h that aren't busy (same as the header count).
         let waiting = board.sessions.filter {
-            ($0["unread"] as? Bool) == true && !busy($0) && now - ($0["activity"] as? Double ?? 0) < 86_400_000
+            (($0["unread"] as? Bool) == true || $0["permission"] != nil) && !busy($0) && now - ($0["activity"] as? Double ?? 0) < 86_400_000
         }.count
 
         var hits: [String: Any] = [:]

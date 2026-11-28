@@ -409,7 +409,7 @@ function tile(s, pins, hit) {
   else {
     // A running chat's recap is from its previous turn; what it's doing now is your last message.
     const you = s.lastPrompt && (s.running || !(ask || bg || s.detail));
-    const text = ask ? s.needsAction : you ? s.lastPrompt : bg || s.detail;
+    const text = ask ? ask : you ? s.lastPrompt : bg || s.detail;
     body = text ? `<div class="detail${ask ? " ask" : you ? " you" : ""}">${you ? '<span class="who">You</span>' : ""}${q ? mark(esc(text), q) : esc(text)}</div>` : "";
   }
   // Play/pause: only for chats with a live process that are working or paused.

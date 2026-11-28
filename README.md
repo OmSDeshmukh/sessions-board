@@ -6,6 +6,11 @@ It sits in its own window (park it on a second screen or Space) and shows square
 chats that are **running** or **waiting on you**. Click a tile and the Claude app jumps to that
 chat. That's the core job: you stop forgetting which chats were running and where they are.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/board-dark.png">
+  <img alt="Sessions Board: tiles for chats waiting on you, running, paused and pinned" src="docs/images/board-light.png">
+</picture>
+
 It also:
 
 - **Searches every prompt you've typed** in every chat, so you can find a chat by what you asked it.
@@ -13,6 +18,11 @@ It also:
 - **Shows subagents**, two levels deep, as lanes. If you tag your agents, you get a dependency
   graph with each lane's builder → reviewer → verifier → integrator chain and a "Needs you" strip
   for anything stuck. See [docs/lanes.md](docs/lanes.md).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/topic-dark.png">
+  <img alt="Lanes view: waves of subagent lanes with each lane's builder, reviewer, verifier and integrator" src="docs/images/topic-light.png">
+</picture>
 
 All typing still happens in the Claude app. The board only sends you there.
 
@@ -157,6 +167,29 @@ dependencies and no Xcode project. The visual style takes after
 - Usage weights don't depend on the model.
 - Search has no tolerance for typos or synonyms.
 - The build targets the Mac it's built on only (no universal binary) and isn't notarised.
+
+## Screenshots
+
+The screenshots use made-up sample chats, not real data. To regenerate them after a UI change:
+
+```bash
+./build.sh
+swiftc -O tools/snapshot.swift -o /tmp/snapshot -framework Cocoa -framework WebKit
+python3 tools/sample_board.py /tmp/board.html
+python3 tools/sample_board.py /tmp/topic.html --topic
+/tmp/snapshot /tmp/board.html docs/images/board-light.png 1100 820 light
+/tmp/snapshot /tmp/board.html docs/images/board-dark.png 1100 820 dark
+/tmp/snapshot /tmp/topic.html docs/images/topic-light.png 1100 600 light
+/tmp/snapshot /tmp/topic.html docs/images/topic-dark.png 1100 600 dark
+```
+
+## Roadmap
+
+- **Windows version** (planned). The Claude desktop app runs on Windows too, and the UI is one
+  HTML page, so it can be reused. The app shell, process lookup and pause/resume need a Windows
+  port.
+- Linux would need a different design: there's no Claude desktop app there, so it would be a board
+  for Claude Code CLI sessions in terminals.
 
 ## License
 

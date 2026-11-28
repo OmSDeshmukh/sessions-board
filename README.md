@@ -2,33 +2,33 @@
 
 A small macOS app for people who run many Claude Code chats at once in the Claude desktop app.
 
-It sits in its own window (park it on a second screen or Space) and shows square tiles for the
-chats that are **running** or **waiting on you**. Click a tile and the Claude app jumps to that
-chat. That's the core job: you stop forgetting which chats were running and where they are.
+It sits in its own window, on a second screen or Space, and shows a tile for each chat that is
+running or waiting on you. Click a tile and the Claude app opens that chat. I built it because I
+kept forgetting which chats were still running and where they were.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/board-dark.png">
   <img alt="Sessions Board: tiles for chats waiting on you, running, paused and pinned" src="docs/images/board-light.png">
 </picture>
 
-It also:
+You can also search every prompt you've typed, in every chat, to find a chat by what you asked it.
+Each tile shows the chat's token usage for the last hour, the last 5 hours and today, and a busy
+chat can be paused and resumed.
 
-- **Searches every prompt you've typed** in every chat, so you can find a chat by what you asked it.
-- **Shows token usage per chat** (last 1h / 5h / today) and can **pause or resume** a chat's process.
-- **Shows subagents**, two levels deep, as lanes. If you tag your agents, you get a dependency
-  graph with each lane's builder → reviewer → verifier → integrator chain and a "Needs you" strip
-  for anything stuck. See [docs/lanes.md](docs/lanes.md).
+Subagents show up two levels deep. If you tag your agents, the board draws each planned lane as a
+dependency graph with its builder, reviewer, verifier and integrator steps, and lists stuck lanes in
+a "Needs you" strip. See [docs/lanes.md](docs/lanes.md).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/topic-dark.png">
   <img alt="Lanes view: waves of subagent lanes with each lane's builder, reviewer, verifier and integrator" src="docs/images/topic-light.png">
 </picture>
 
-All typing still happens in the Claude app. The board only sends you there.
+You still type everything in the Claude app; the board only opens the right chat.
 
-> **Unofficial.** It reads the Claude desktop app's internal session files and Claude Code's
-> transcripts, which are undocumented. A Claude update can rename fields. If that happens the board
-> shows less, not wrong data. It isn't affiliated with Anthropic.
+This is an unofficial tool and isn't affiliated with Anthropic. It reads the Claude desktop app's
+internal session files and Claude Code's transcripts, which are undocumented, so a Claude update
+can rename fields. When that happens the board shows less information until it's updated.
 
 ## Requirements
 
@@ -91,27 +91,15 @@ Every 2 seconds it reads local files. It doesn't make network calls or model cal
 | Desktop config | `~/Library/Application Support/Claude/claude_desktop_config.json` | Sidebar section names |
 | Process table | `ps` | Which chat has a live `claude` process, and whether it's paused |
 
-How it decides each status:
-
-- **Unread** means something happened in the chat after you last had it on screen.
-- **Running** has two signals. It's running if the app's own turn stamp is still open, **or** the
-  transcript's last turn hasn't closed while the chat's process is alive. The second signal catches
-  turns started by a background task's notification rather than by you.
-- **Approve** means a running chat is most likely stuck on a permission prompt. The board can't
-  read that from the app directly, so it infers it. The last tool call must have no result yet,
-  and the transcript must not have moved since. For Bash, no new child process has started since
-  the call, after 10s. For fast tools like Edit, Write and Read, 10s have passed. For web and MCP
-  tools, 90s have passed. Agents are never counted.
-- **Background** is an `Agent`, `Monitor` or `run_in_background` Bash launch from the last 6h that
-  hasn't reported back yet.
-- **Usage** is deduplicated by message id and weighted roughly by cost: input ×1, 5-minute cache
-  write ×1.25, 1-hour cache write ×2, cache read ×0.1, output ×5. Subagents count toward their chat.
-  This shows relative cost, not money.
-- **Pause** sends `SIGSTOP` to the chat's `claude` process, so no more model calls go out. Commands
-  it had already started keep running. Resume sends `SIGCONT`.
-- **Search** matches only your own prompts, not Claude's replies. Every word you type must match the
-  start of a word in the chat. A word found in the title ranks highest, and ties go to the most
-  recent chat.
+| Status or feature | How it's decided |
+|---|---|
+| Unread | Something happened in the chat after you last had it on screen. |
+| Running | The app's own turn stamp is still open, or the transcript's last turn hasn't closed while the chat's process is alive. The second check catches turns started by a background task's notification. |
+| Approve | Probably stuck on a permission prompt. The app doesn't record this, so the board infers it: the last tool call has no result and the transcript hasn't moved since. For Bash, no new child process has started 10 s after the call. For Edit, Write, Read and other fast tools, 10 s have passed; for web and MCP tools, 90 s. Agents are never counted. |
+| Background | An `Agent`, `Monitor` or `run_in_background` Bash call from the last 6 h that hasn't reported back yet. |
+| Usage | Token counts, deduplicated by message id and weighted by rough cost: input ×1, 5-minute cache write ×1.25, 1-hour cache write ×2, cache read ×0.1, output ×5. Subagents count toward their chat. The number is for comparing chats and isn't a price. |
+| Pause | Sends `SIGSTOP` to the chat's `claude` process, which stops further model calls. Commands it already started keep running. Resume sends `SIGCONT`. |
+| Search | Looks only at your own prompts. Every word you type must match the start of a word in the chat. Title matches rank highest, and ties go to the most recent chat. |
 
 ### Files it writes
 
@@ -186,9 +174,8 @@ python3 tools/sample_board.py /tmp/topic.html --topic
 
 ## Roadmap
 
-- **Windows version** (planned). The Claude desktop app runs on Windows too, and the UI is one
-  HTML page, so it can be reused. The app shell, process lookup and pause/resume need a Windows
-  port.
+- A Windows version is planned. The Claude desktop app runs on Windows too, and the UI is one HTML
+  page that can be reused. The app shell, process lookup and pause/resume need porting.
 - Linux would need a different design: there's no Claude desktop app there, so it would be a board
   for Claude Code CLI sessions in terminals.
 

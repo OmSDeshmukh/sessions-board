@@ -1,0 +1,1 @@
+{"topic": "notes-sync", "nodes": [{"id": "X", "title": "Sync engine", "actionFile": "", "dependsOn": []}, {"id": "Y", "title": "Conflict view", "actionFile": "", "dependsOn": ["X"]}]}

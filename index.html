@@ -1,0 +1,699 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sessions Board</title>
+<style>
+/* Palette after nodepad (github.com/mskayyali/nodepad, MIT): warm paper / ink, flat square cards,
+   a solid type-coloured header band, a 2px accent stripe, mono uppercase labels. */
+:root {
+  --bg: oklch(0.97 0.01 95);
+  --card: oklch(0.95 0.01 95);
+  --border: oklch(0.84 0.01 95);
+  --fg: oklch(0.22 0.01 260);
+  --muted: oklch(0.5 0.01 260);
+  --band-fg: #fff;
+  --t-running: oklch(0.52 0.13 250);
+  --t-input:   oklch(0.55 0.2 340);
+  --t-review:  oklch(0.5 0.16 155);
+  --t-done:    oklch(0.6 0.15 70);
+  --t-pinned:  oklch(0.5 0.17 290);
+  --t-plain:   oklch(0.5 0.02 260);
+  --font: "Geist", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  --mono: "Geist Mono", "SF Mono", ui-monospace, Menlo, monospace;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: oklch(0.13 0.005 260);
+    --card: oklch(0.17 0.005 260);
+    --border: oklch(0.28 0.01 260);
+    --fg: oklch(0.93 0.005 260);
+    --muted: oklch(0.62 0.01 260);
+    --band-fg: #000;
+    --t-running: oklch(0.65 0.12 250);
+    --t-input:   oklch(0.72 0.22 340);
+    --t-review:  oklch(0.72 0.19 155);
+    --t-done:    oklch(0.78 0.15 80);
+    --t-pinned:  oklch(0.68 0.18 290);
+    --t-plain:   oklch(0.55 0.02 260);
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font);
+  -webkit-user-select: none; user-select: none; overflow: hidden;
+  display: flex; flex-direction: column;
+}
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); }
+
+.label { font-family: var(--mono); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+
+/* Top bar sits under the transparent title bar; leave room for the traffic lights. */
+/* The header lies under the native title bar strip: display only, nothing clickable here. */
+header {
+  height: 44px; flex: none; display: flex; align-items: center; gap: 14px;
+  padding: 0 16px 0 84px; border-bottom: 1px solid var(--border);
+}
+header .brand { color: var(--fg); }
+header .count { color: var(--muted); display: flex; gap: 12px; }
+header .count b { color: var(--fg); }
+header .spacer { flex: 1; }
+.btn {
+  font: inherit; color: var(--fg); background: transparent; cursor: pointer;
+  border: 1px solid var(--border); padding: 5px 9px;
+}
+.btn:hover { background: var(--card); }
+
+main { flex: 1; overflow-y: auto; padding: 16px; }
+section { margin-bottom: 22px; }
+section h2 { margin: 0 0 8px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+section h2::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 10px; }
+
+.tile {
+  --t: var(--t-done);
+  position: relative; aspect-ratio: 1 / 1; overflow: hidden; cursor: pointer;
+  display: flex; flex-direction: column;
+  background: color-mix(in oklch, var(--card) 70%, transparent);
+  border: 1px solid color-mix(in oklch, var(--border) 60%, transparent);
+  border-left: 2px solid var(--t);
+  background-image: radial-gradient(circle at 0 0, color-mix(in oklch, var(--t) 7%, transparent), transparent 60%);
+  transition: box-shadow .12s, transform .12s;
+}
+.tile.pinned { border-left-width: 3px; }
+.tile:hover { box-shadow: 0 2px 8px rgba(0,0,0,.2), inset 0 1px 0 rgba(255,255,255,.06); transform: translateY(-1px); }
+.tile:active { transform: translateY(0); }
+.tile.running { --t: var(--t-running); }
+.tile.input   { --t: var(--t-input); }
+.tile.review  { --t: var(--t-review); }
+.tile.done    { --t: var(--t-done); }
+.tile.idle    { --t: var(--t-pinned); }
+.tile.plain   { --t: var(--t-plain); }
+.tile.paused  { --t: var(--t-plain); }
+.tile.paused .body { opacity: .65; }
+
+.band {
+  flex: none; display: flex; align-items: center; gap: 6px;
+  background: var(--t); color: var(--band-fg); padding: 5px 8px;
+}
+.band .time { margin-left: auto; opacity: .7; }
+.pp { font: inherit; font-size: 9px; line-height: 1; color: var(--band-fg); background: transparent; cursor: pointer;
+  border: 1px solid color-mix(in oklch, var(--band-fg) 55%, transparent); padding: 2px 5px; margin-left: 4px; }
+.pp:hover { background: color-mix(in oklch, var(--band-fg) 18%, transparent); }
+.ubar { flex: none; height: 2px; background: color-mix(in oklch, var(--t) 15%, transparent); }
+.ubar i { display: block; height: 100%; background: var(--t); }
+.nid b { font-weight: 700; color: var(--fg); }
+.pulse { width: 6px; height: 6px; border-radius: 50%; background: var(--band-fg); animation: pulse 1.2s ease-in-out infinite; }
+.band .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--band-fg); outline: 1.5px solid color-mix(in oklch, var(--band-fg) 40%, transparent); outline-offset: 1px; }
+@keyframes pulse { 0%,100% { opacity: .25 } 50% { opacity: 1 } }
+
+.body { flex: 1; min-height: 0; padding: 9px 10px 6px; display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
+.body .title { flex: none; }
+.body .detail { min-height: 0; flex-shrink: 1; }
+.title { font-weight: 700; font-size: 14px; line-height: 1.25;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.detail { font-size: 12px; line-height: 1.35; opacity: .8;
+  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.detail.ask { color: var(--t); opacity: 1; }
+.detail.you { opacity: .7; }
+.detail .who { font-family: var(--mono); font-size: 9px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-right: 6px; }
+
+.foot {
+  flex: none; display: flex; align-items: center; gap: 6px; padding: 5px 8px;
+  border-top: 1px solid color-mix(in oklch, var(--border) 60%, transparent);
+  background: color-mix(in oklch, var(--card) 40%, transparent);
+}
+.tag { font-family: var(--mono); font-size: 10px; padding: 1px 5px;
+  background: color-mix(in oklch, var(--t) 35%, transparent); color: var(--fg);
+  max-width: 70%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tag { min-width: 0; }
+.tag i { font-style: normal; opacity: .55; }
+.nid { margin-left: auto; flex: none; white-space: nowrap; font-family: var(--mono); font-size: 8px; color: var(--muted); opacity: .7; }
+
+.pinbtn {
+  position: absolute; right: 6px; top: 30px; width: 22px; height: 22px;
+  display: none; align-items: center; justify-content: center;
+  background: var(--card); color: var(--fg); border: 1px solid var(--border);
+  font-size: 12px; cursor: pointer; padding: 0;
+}
+.tile:hover .pinbtn, .tile.pinned .pinbtn { display: flex; }
+.tile.pinned .pinbtn { color: var(--t-pinned); }
+
+.add {
+  aspect-ratio: 1 / 1; border: 1px dashed var(--border); background: transparent; color: var(--muted);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; cursor: pointer;
+  font: inherit;
+}
+.add:hover { color: var(--fg); border-color: var(--muted); }
+.add .plus { font-size: 26px; font-weight: 300; line-height: 1; }
+
+.empty { color: var(--muted); font-size: 13px; padding: 4px 0 2px; }
+
+/* Bottom entry bar, nodepad-style: here it filters tiles. */
+footer { flex: none; border-top: 1px solid var(--border); display: flex; align-items: center; gap: 10px; padding: 8px 16px; }
+footer .label { color: var(--muted); }
+footer input { flex: 1; }
+input.field {
+  font: inherit; font-size: 13px; color: var(--fg); background: transparent; border: none; outline: none;
+  -webkit-user-select: text; user-select: text;
+}
+footer .hint { color: var(--muted); }
+
+/* Picker for pinning any chat */
+.overlay { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none; align-items: flex-start; justify-content: center; padding-top: 70px; }
+.overlay.open { display: flex; }
+.picker { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 120px); display: flex; flex-direction: column;
+  background: var(--bg); border: 1px solid var(--border); box-shadow: 0 10px 40px rgba(0,0,0,.35); }
+.picker .top { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.picker .top .label { color: var(--muted); }
+.picker ul { list-style: none; margin: 0; padding: 4px 0; overflow-y: auto; }
+.picker li { display: flex; align-items: center; gap: 10px; padding: 7px 12px; cursor: pointer; border-left: 2px solid transparent; }
+.picker li:hover, .picker li.sel { background: var(--card); border-left-color: var(--t-pinned); }
+.picker li .tt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.picker li .t { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.picker li .sn { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Recent strip, search marks, keyboard selection */
+.recent { flex: none; display: flex; align-items: center; gap: 6px; padding: 8px 16px; border-bottom: 1px solid var(--border); overflow-x: auto; }
+.recent .label { color: var(--muted); margin-right: 4px; }
+.chip { font: inherit; display: flex; align-items: center; gap: 6px; max-width: 220px; padding: 4px 8px; cursor: pointer;
+  background: color-mix(in oklch, var(--card) 70%, transparent); color: var(--fg); border: 1px solid var(--border); }
+.chip:hover { border-color: var(--muted); }
+.chip .ct { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chip .ca { font-family: var(--mono); font-size: 9px; color: var(--muted); flex: none; }
+mark { background: color-mix(in oklch, var(--t-done) 45%, transparent); color: inherit; padding: 0 1px; }
+.detail.snip { opacity: .9; font-style: italic; }
+.tile.sel { outline: 2px solid var(--fg); outline-offset: 2px; }
+
+/* Sub-chats */
+.rel { font-family: var(--mono); font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rels { flex: none; margin-top: auto; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rel.up { cursor: pointer; }
+.rel.up:hover { color: var(--fg); text-decoration: underline; }
+.tile.fam { outline: 1px dashed var(--t); outline-offset: 2px; }
+.picker li .m { font-family: var(--mono); font-size: 10px; color: var(--muted); white-space: nowrap; }
+.picker li .p { font-family: var(--mono); font-size: 10px; color: var(--t-pinned); width: 46px; text-align: right; }
+
+/* Lanes (subagent stages). State colours reuse the board's own tokens. */
+:root { --ok: var(--t-review); --accent: var(--t-running); --neutral: var(--t-plain); --danger: var(--t-input); }
+.s-landed { --s: var(--ok); } .s-progress { --s: var(--accent); } .s-waiting { --s: var(--neutral); } .s-needs { --s: var(--danger); }
+.tile.danger { border-top-color: var(--danger); border-right-color: var(--danger); border-bottom-color: var(--danger); }
+.lanes { flex: none; display: flex; flex-direction: column; gap: 3px; }
+.lanes .row { display: flex; align-items: center; gap: 4px; min-width: 0; font-family: var(--mono); font-size: 9px; color: var(--muted); }
+.lanes .tp { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.lanes .wv { margin-left: auto; flex: none; }
+.ld { width: 7px; height: 7px; flex: none; background: var(--s); }
+.ld.s-waiting { background: transparent; outline: 1px solid var(--s); outline-offset: -1px; }
+
+/* Needs you: a little larger than the other strips, nothing louder. */
+.needsbar { gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--border); }
+.needsbar .label { color: var(--danger); white-space: nowrap; flex: none; font-size: 11px; margin-right: 4px; }
+.needsbar .label b { color: var(--danger); margin-left: 4px; }
+.chip.need { max-width: none; flex: none; padding: 6px 10px; border-left: 2px solid var(--danger); }
+.chip.need .ct { font-family: var(--mono); font-size: 12.5px; }
+
+/* View 2: one topic */
+.topic-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.topic-head .name { font-size: 15px; font-weight: 700; }
+.topic-head .meta { font-family: var(--mono); font-size: 10px; color: var(--muted); }
+.topic-head .spacer { flex: 1; }
+.topic-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 320px); gap: 16px; align-items: start; }
+@media (max-width: 700px) { .topic-body { grid-template-columns: minmax(0, 1fr); } }
+.dagwrap { position: relative; overflow-x: auto; border: 1px solid color-mix(in oklch, var(--border) 60%, transparent); padding: 10px; }
+.dag { position: relative; display: flex; gap: 34px; min-width: min-content; }
+.dag svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.dag svg path { fill: none; stroke: var(--muted); stroke-width: 1.2; opacity: .7; }
+.wave { display: flex; flex-direction: column; gap: 10px; width: 150px; flex: none; }
+.wave .label { color: var(--muted); }
+.node { position: relative; z-index: 1; cursor: pointer; padding: 7px 9px; display: flex; flex-direction: column; gap: 5px;
+  background: var(--card); border: 1px solid color-mix(in oklch, var(--border) 70%, transparent); border-left: 3px solid var(--s); }
+.node:hover { border-color: var(--muted); border-left-color: var(--s); }
+.node.on { outline: 2px solid var(--fg); outline-offset: 1px; }
+.node .nt { font-size: 12px; font-weight: 600; line-height: 1.25; }
+.node .nt b { font-family: var(--mono); margin-right: 5px; }
+.stchip { align-self: flex-start; font-family: var(--mono); font-size: 9px; text-transform: uppercase; letter-spacing: .05em;
+  padding: 1px 5px; background: color-mix(in oklch, var(--v, var(--neutral)) 22%, transparent); color: var(--fg);
+  border: 1px solid color-mix(in oklch, var(--v, var(--neutral)) 55%, transparent); white-space: nowrap; }
+.v-ok { --v: var(--ok); } .v-bad { --v: var(--danger); } .v-warn { --v: var(--t-done); } .v-run { --v: var(--accent); } .v-none { --v: var(--neutral); }
+.panel { border: 1px solid color-mix(in oklch, var(--border) 60%, transparent); padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+.panel h3 { margin: 0; font-size: 13px; }
+.panel .sub { font-family: var(--mono); font-size: 10px; color: var(--muted); word-break: break-all; }
+.stage { display: grid; grid-template-columns: 74px 1fr; gap: 3px 8px; padding-left: 8px; border-left: 2px solid var(--v, var(--neutral)); }
+.stage .sn { font-family: var(--mono); font-size: 10px; text-transform: uppercase; color: var(--muted); padding-top: 2px; }
+.stage .sv { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-family: var(--mono); font-size: 10px; color: var(--muted); }
+.stage .why { grid-column: 2; font-size: 11px; color: var(--fg); }
+.stage .ev { grid-column: 2; font-family: var(--mono); font-size: 10px; color: var(--muted); word-break: break-all; }
+.under { margin-top: 16px; display: flex; flex-direction: column; gap: 14px; }
+.stats { display: flex; gap: 18px; flex-wrap: wrap; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.stats b { color: var(--fg); font-size: 13px; }
+.stats .hot b { color: var(--danger); }
+.alist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.alist li { display: flex; gap: 8px; align-items: center; font-size: 12px; min-width: 0; }
+.alist .ad { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.alist .am { flex: none; font-family: var(--mono); font-size: 10px; color: var(--muted); }
+.under h2 { margin: 0 0 6px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+.under h2::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+</style>
+</head>
+<body>
+<header>
+  <span class="label brand">Sessions Board</span>
+  <span class="label count" id="counts"></span>
+  <span class="spacer"></span>
+</header>
+<nav id="needs" class="recent needsbar"></nav>
+<nav id="recent" class="recent"></nav>
+<main id="main"></main>
+<footer>
+  <span class="label">Filter</span>
+  <input class="field" id="filter" placeholder="Find a chat by anything you said in it…" autocomplete="off" spellcheck="false">
+  <span class="label hint" id="hk">↑↓ ↵ open</span>
+  <button class="btn label" id="pinOpen" title="Pin any chat as a tile (⌘K)">+ Pin a chat ⌘K</button>
+</footer>
+
+<div class="overlay" id="overlay">
+  <div class="picker">
+    <div class="top">
+      <span class="label">Pin a chat</span>
+      <input class="field" id="pickq" placeholder="Find a chat by anything you said in it…" autocomplete="off" spellcheck="false" style="flex:1">
+    </div>
+    <ul id="picklist"></ul>
+  </div>
+</div>
+
+<script>
+const native = msg => { try { window.webkit.messageHandlers.board.postMessage(msg); } catch (e) { console.log(msg); } };
+let state = { sessions: [], topics: [], needs: [], pins: [], now: Date.now(), hits: {}, indexing: false, hotkey: "" };
+let view = null;          // null = board (View 1); { topic, lane } = one topic (View 2)
+let lastKey = "";
+let pickSel = 0;
+let sel = 0;              // keyboard selection among tiles on the board
+let showOlder = false;
+const DAY = 86400000;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const hhmm = ms => { const d = new Date(ms); return d.toTimeString().slice(0, 5); };
+const ago = ms => {
+  const s = Math.max(0, (state.now - ms) / 1000);
+  if (s < 60) return "now"; if (s < 3600) return Math.floor(s / 60) + "m";
+  if (s < 86400) return Math.floor(s / 3600) + "h"; return Math.floor(s / 86400) + "d";
+};
+// Wraps each query word (at a word start) in <mark>, on already-escaped text.
+const mark = (html, q) => {
+  const words = q.toLowerCase().split(/\s+/).filter(w => w.length > 1).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  return words.length ? html.replace(new RegExp(`(^|[^\\p{L}\\p{N}])(${words.join("|")})`, "giu"), "$1<mark>$2</mark>") : html;
+};
+
+// Busy = the main turn is running, or background work (agent / shell / monitor) is still going.
+// Paused chats stay with the busy ones (under Running), so you can find them and press play.
+const busy = s => s.running || s.paused || (s.background || []).length > 0;
+const working = s => busy(s) && !s.paused;
+
+// Token usage, weighted by what each kind of token costs (see ChatIndex.swift).
+const fmtTok = x => x >= 1e6 ? (x / 1e6).toFixed(x >= 1e7 ? 0 : 1) + "M" : x >= 1e3 ? Math.round(x / 1e3) + "k" : String(Math.round(x));
+const total5 = () => state.sessions.reduce((a, s) => a + (s.u5 || 0), 0);
+const USAGE_HELP = "Weighted tokens: output ×5, cache writes ×1.25–2, cache reads ×0.1, input ×1 — one number that tracks what uses up your plan.";
+
+// Search runs in the app (it holds every prompt you typed); the page asks and gets ranked hits back.
+const query = () => $("filter").value.trim();
+function hitsFor(target, q) {
+  // The last list the app sent; for a moment after a keystroke it may be for the previous query.
+  const h = (state.hits || {})[target];
+  return h ? h.list : null;
+}
+
+// What a tile is, from the app's own post-turn summary.
+// Where a chat lives: its sidebar section, then its folder (dimmed); just the folder if unsectioned.
+const where = s => s.section ? `${esc(s.section)} <i>${esc(s.folder || "")}</i>` : `# ${esc(s.folder || "chat")}`;
+
+function kind(s, pinned) {
+  if (s.paused) return { cls: "paused", label: "Paused" };
+  if (s.running) return { cls: "running", label: "Running" };
+  if (busy(s)) return { cls: "running", label: "Background" };
+  if (s.unread) {
+    if (s.needsAction || s.category === "blocked") return { cls: "input", label: "Needs you" };
+    if (s.category === "review_ready") return { cls: "review", label: "Review" };
+    return { cls: "done", label: "Done" };
+  }
+  return pinned ? { cls: "idle", label: "Pinned" } : { cls: "plain", label: "Idle" };
+}
+
+// Sub-chats: parent -> children, and each chat's family root (for hover highlighting).
+let kids = new Map(), byId = new Map();
+function indexFamilies() {
+  byId = new Map(state.sessions.map(s => [s.id, s]));
+  kids = new Map();
+  for (const s of state.sessions) if (s.parent) {
+    if (!kids.has(s.parent)) kids.set(s.parent, []);
+    kids.get(s.parent).push(s);
+  }
+}
+const familyOf = s => { let r = s, n = 0; while (r.parent && byId.has(r.parent) && n++ < 20) r = byId.get(r.parent); return r.id; };
+// Within one section, put each sub-chat right after its parent (when both are in the section).
+function withChildrenAfterParents(list) {
+  const inList = new Set(list.map(s => s.id));
+  const out = [], seen = new Set();
+  const visit = s => {
+    if (seen.has(s.id)) return; seen.add(s.id); out.push(s);
+    for (const c of list) if (c.parent === s.id) visit(c);
+  };
+  for (const s of list) if (!s.parent || !inList.has(s.parent)) visit(s);
+  for (const s of list) visit(s);   // cycles / leftovers, just in case
+  return out;
+}
+
+// ---------- Lanes ----------
+const topicsOf = id => (state.topics || []).filter(t => (t.chats || []).includes(id));
+const needsFor = topic => (state.needs || []).filter(n => n.topic === topic);
+const STATE_LABEL = { landed: "landed", progress: "in progress", waiting: "waiting", needs: "needs you" };
+const fmtDur = sec => { const m = Math.max(0, Math.round(sec / 60)); return m < 60 ? m + "m" : Math.floor(m / 60) + "h " + String(m % 60).padStart(2, "0") + "m"; };
+const short = t => String(t || "");
+// Colour of a status or verdict.
+function vcls(st) {
+  if (!st) return "v-none";
+  if (["PASS", "SHIP", "PUSHED", "DONE", "done"].includes(st)) return "v-ok";
+  if (["FAIL", "UNREACHABLE", "STOPPED", "stopped"].includes(st)) return "v-bad";
+  if (st === "AMEND" || st === "no verdict") return "v-warn";
+  if (st === "running") return "v-run";
+  return "v-none";
+}
+function laneRows(s) {
+  return topicsOf(s.id).map(t => {
+    const nodes = [...t.nodes].sort((a, b) => a.wave - b.wave || a.id.localeCompare(b.id));
+    const dots = nodes.map(n => `<span class="ld s-${esc(n.state)}" title="${esc(t.topic)}/${esc(n.id)} ${esc(n.title)}: ${STATE_LABEL[n.state] || n.state}${n.needs.length ? " — " + esc(n.needs.join(", ")) : ""}"></span>`).join("");
+    const wv = t.wave ? `wave ${t.wave} of ${t.waves}` : "all landed";
+    return `<div class="row" title="${esc(t.topic)}"><span class="tp">${esc(t.topic)}</span>${dots}<span class="wv">${wv}</span></div>`;
+  }).join("");
+}
+
+function tile(s, pins, hit) {
+  const pinned = pins.has(s.id);
+  const k = kind(s, pinned);
+  const ask = s.unread && s.needsAction;
+  const bg = !s.running && (s.background || []).length
+    ? (s.background.length > 1 ? `${s.background.length} background tasks: ` : "Background: ") + s.background.join(" · ") : "";
+  const q = query();
+  let body;
+  if (hit && hit.snip) body = `<div class="detail snip">You said: ${mark(esc(hit.snip), q)}</div>`;
+  else {
+    // A running chat's recap is from its previous turn; what it's doing now is your last message.
+    const you = s.lastPrompt && (s.running || !(ask || bg || s.detail));
+    const text = ask ? s.needsAction : you ? s.lastPrompt : bg || s.detail;
+    body = text ? `<div class="detail${ask ? " ask" : you ? " you" : ""}">${you ? '<span class="who">You</span>' : ""}${q ? mark(esc(text), q) : esc(text)}</div>` : "";
+  }
+  // Play/pause: only for chats with a live process that are working or paused.
+  const pp = s.proc && busy(s)
+    ? `<button class="pp" data-pp="${esc(s.id)}" data-act="${s.paused ? "resume" : "pause"}" title="${s.paused ? "Resume this chat" : "Pause this chat (freezes it: no tokens until you resume)"}">${s.paused ? "▶" : "❚❚"}</button>` : "";
+  const t5 = total5();
+  const share = t5 > 0 ? (s.u5 || 0) / t5 * 100 : 0;
+  const par = s.parent ? byId.get(s.parent) : null;
+  const subs = kids.get(s.id) || [];
+  const rel = (par ? `<div class="rel up" data-open="${esc(par.id)}" title="Open the parent chat">↖ ${s.fork ? "forked" : "from"}: ${esc(par.title)}</div>`
+                   : s.parent ? `<div class="rel">↖ ${s.fork ? "forked" : "from"} an archived chat</div>` : "")
+    + (subs.length ? `<div class="rel">⑂ ${subs.length} sub-chat${subs.length > 1 ? "s" : ""}</div>` : "");
+  const tps = topicsOf(s.id);
+  const danger = tps.some(t => needsFor(t.topic).length);
+  const lanes = tps.length ? `<div class="lanes">${laneRows(s)}</div>` : "";
+  return `<div class="tile ${k.cls}${pinned ? " pinned" : ""}${s.parent ? " child" : ""}${danger ? " danger" : ""}" data-id="${esc(s.id)}"${tps.length ? ` data-topic="${esc(tps[0].topic)}"` : ""} data-fam="${esc(familyOf(s))}" title="${esc(s.title)}">
+    <div class="band label">${working(s) ? '<span class="pulse"></span>' : ""}<span>${s.parent ? "↳ " : ""}${k.label}</span>${s.unread && busy(s) ? '<span class="dot" title="Unread"></span>' : ""}<span class="time">${hhmm(s.activity)}</span>${pp}</div>
+    ${share > 0 ? `<div class="ubar" title="${Math.round(share)}% of all usage in the last 5h"><i style="width:${Math.max(2, share).toFixed(1)}%"></i></div>` : ""}
+    <div class="body">
+      <div class="title">${q ? mark(esc(s.title), q) : esc(s.title)}</div>
+      ${body}
+      ${lanes}
+      ${rel ? `<div class="rels">${rel}</div>` : ""}
+    </div>
+    <div class="foot"><span class="tag" title="${esc((s.section ? s.section + " · " : "") + (s.folder || ""))}">${where(s)}</span><span class="nid">${s.u5 > 0 ? `<b title="${USAGE_HELP}">${fmtTok(s.u5)}</b>/5h · ` : ""}${ago(s.activity)}</span></div>
+    <button class="pinbtn" data-pin="${esc(s.id)}" title="${pinned ? "Unpin" : "Pin"}">${pinned ? "★" : "☆"}</button>
+  </div>`;
+}
+
+function draw() {
+  const q = query();
+  const pins = new Set(state.pins);
+  indexFamilies();
+  const sec = (name, list, extra = "", emptyMsg = "", hitMap = null) => `<section><h2 class="label">${name} · ${list.length}</h2>
+    ${list.length || extra ? `<div class="grid">${(hitMap ? list : withChildrenAfterParents(list)).map(s => tile(s, pins, hitMap && hitMap.get(s.id))).join("")}${extra}</div>` : `<div class="empty">${emptyMsg}</div>`}</section>`;
+
+  let html;
+  drawNeeds(q);
+  if (q) view = null;
+  const vt = view && (state.topics || []).find(t => t.topic === view.topic);
+  if (view && !vt) view = null;
+  if (vt) {
+    $("main").innerHTML = topicView(vt);
+    drawRecent("x");          // hidden in the topic view
+    requestAnimationFrame(drawArrows);
+    drawCounts();
+    return;
+  }
+  if (q) {
+    // Search mode: one grid, best match first, so Enter opens the best match.
+    const list = hitsFor("filter", q);
+    if (!list) html = `<div class="empty">Searching…</div>`;
+    else {
+      const hitMap = new Map(list.map(h => [h.id, h]));
+      const shown = list.slice(0, 60).map(h => byId.get(h.id)).filter(Boolean);
+      html = sec("Matches", shown, "", state.indexing ? "No matches yet: still indexing your prompts." : "No chat matches every word.", hitMap)
+        + (list.length > 60 ? `<div class="empty">Showing the best 60 of ${list.length}. Add a word to narrow it.</div>` : "");
+    }
+  } else {
+    // Unread from the last 24h are tiles; older unread fold into a collapsed section.
+    const unreadAll = state.sessions.filter(s => s.unread && !busy(s));
+    const needs = unreadAll.filter(s => state.now - s.activity < DAY);
+    const older = unreadAll.filter(s => state.now - s.activity >= DAY);
+    // Heaviest burners first, so it's obvious what to pause.
+    const running = state.sessions.filter(busy).sort((a, b) => (b.u1 || 0) - (a.u1 || 0) || b.activity - a.activity);
+    const pinnedOnly = state.sessions.filter(s => pins.has(s.id) && !busy(s) && !s.unread)
+      .sort((a, b) => state.pins.indexOf(a.id) - state.pins.indexOf(b.id));
+    // Within "Waiting": asks first, then review, then done.
+    const rank = s => (s.needsAction || s.category === "blocked") ? 0 : s.category === "review_ready" ? 1 : 2;
+    needs.sort((a, b) => rank(a) - rank(b) || b.activity - a.activity);
+    html = sec("Waiting", needs, "", "Nothing waiting on you.") +
+      sec("Running", running, "", "No session is working right now.") +
+      sec("Pinned", pinnedOnly, `<button class="add" id="addTile"><span class="plus">+</span><span class="label">Pin a chat</span></button>`) +
+      (older.length ? `<section><h2 class="label older" id="olderToggle" style="cursor:pointer">${showOlder ? "▾" : "▸"} Older unread · ${older.length}</h2>
+        ${showOlder ? `<div class="grid">${older.map(s => tile(s, pins)).join("")}</div>` : ""}</section>` : "");
+  }
+  $("main").innerHTML = html;
+  drawRecent(q);
+  applySel(false);
+  drawCounts();
+}
+
+function drawCounts() {
+  const recentWaiting = state.sessions.filter(s => s.unread && !busy(s) && state.now - s.activity < DAY).length;
+  $("counts").innerHTML =
+    `<span><b>${recentWaiting}</b> waiting</span><span><b>${state.sessions.filter(working).length}</b> running</span>` +
+    (state.sessions.some(s => s.paused) ? `<span><b>${state.sessions.filter(s => s.paused).length}</b> paused</span>` : "") +
+    `<span title="${USAGE_HELP}"><b>${fmtTok(total5())}</b> used · 5h</span><span><b>${fmtTok(state.sessions.reduce((a, s) => a + (s.u1 || 0), 0))}</b> · 1h</span>` +
+    (state.indexing ? `<span>indexing chats…</span>` : "");
+  $("hk").textContent = state.hotkey ? `${state.hotkey} anywhere · ↑↓ ↵ open` : "↑↓ ↵ open";
+}
+
+// "Needs you" across every topic: each chip opens its topic (and lane).
+function drawNeeds(q) {
+  const n = $("needs");
+  const list = q ? [] : (state.needs || []);
+  n.style.display = list.length ? "" : "none";
+  n.innerHTML = `<span class="label">Needs you <b>${list.length}</b></span>` + list.map(x =>
+    `<button class="chip need" data-topic="${esc(x.topic)}" data-lane="${esc(x.lane)}" title="Open ${esc(x.topic)}"><span class="ct">${esc(x.label)}</span></button>`).join("");
+}
+
+// View 2: the lane DAG by waves, the selected lane's stage chain, then the topic's loose ends.
+function topicView(t) {
+  const nodes = t.nodes || [];
+  if (!view.lane || !nodes.some(n => n.id === view.lane)) {
+    const pick = nodes.find(n => n.state === "needs") || nodes.find(n => n.state === "progress") || nodes.find(n => n.state !== "landed") || nodes[0];
+    view.lane = pick ? pick.id : "";
+  }
+  const waves = [];
+  for (const n of nodes) (waves[n.wave - 1] = waves[n.wave - 1] || []).push(n);
+  const dag = waves.map((ws, i) => `<div class="wave"><span class="label">Wave ${i + 1}</span>${(ws || []).map(n =>
+    `<div class="node s-${esc(n.state)}${n.id === view.lane ? " on" : ""}" data-lane="${esc(n.id)}" title="${STATE_LABEL[n.state] || n.state}${n.needs.length ? ": " + esc(n.needs.join(", ")) : ""}">
+       <div class="nt"><b>${esc(n.id)}</b>${esc(n.title || "")}</div>
+       <span class="stchip ${n.stage ? vcls(n.stageStatus) : "v-none"}">${n.stage ? esc(n.stage) + (n.stageStatus ? " · " + esc(n.stageStatus) : "") : STATE_LABEL[n.state] || n.state}</span>
+     </div>`).join("")}</div>`).join("");
+
+  const lane = nodes.find(n => n.id === view.lane);
+  const chain = lane ? lane.chain.map(c => {
+    const st = c.status || "";
+    const rounds = c.rounds > 1 ? ` ×${c.rounds}` : "";
+    const meta = c.rounds ? `<span>${fmtTok(c.tokens || 0)} tok</span><span>${fmtDur(c.duration || 0)}${c.rounds > 1 ? " last round" : ""}</span>` : `<span>not started</span>`;
+    return `<div class="stage ${vcls(st)}"><span class="sn">${esc(short(c.stage))}</span>
+      <span class="sv">${st ? `<span class="stchip ${vcls(st)}">${esc(st)}${rounds}</span>` : ""}${meta}</span>
+      ${c.reason ? `<span class="why">${esc(c.reason)}</span>` : ""}
+      ${c.evidence && c.rounds ? `<span class="ev">${esc(c.evidence)}</span>` : ""}</div>`;
+  }).join("") : "";
+  const panel = lane ? `<div class="panel">
+      <div><h3>${esc(lane.id)} · ${esc(lane.title || "")}</h3>
+        <div class="sub">${esc(STATE_LABEL[lane.state] || lane.state)} · wave ${lane.wave}${lane.dependsOn.length ? " · after " + esc(lane.dependsOn.join(", ")) : ""} · ${fmtTok(lane.tokens || 0)} tok</div>
+        ${lane.actionFile ? `<div class="sub">${esc(lane.actionFile)}</div>` : ""}</div>
+      ${lane.needs.length ? `<div class="stchip v-bad">${esc(lane.needs.join(" · "))}</div>` : ""}
+      ${chain}</div>` : `<div class="panel"><div class="sub">No lanes yet.</div></div>`;
+
+  const q = t.questions || {}, p = t.problems || {};
+  const rules = (t.rules || []).map(r => `<li><span class="am">${esc(r.id)}</span><span class="ad" title="${esc(r.never)}">Never ${esc(r.never)}</span><span class="am">${esc(r.origin)}</span></li>`).join("");
+  const arow = a => `<li><span class="ad" title="${esc(a.description)}">${esc(a.description)}</span><span class="am">${esc(a.stage)}</span><span class="stchip ${vcls(a.status)}">${esc(a.status)}</span><span class="am">${fmtTok(a.tokens || 0)} · ${fmtDur(a.duration || 0)}</span></li>`;
+  const chats = (t.chats || []).map(id => byId.get(id)).filter(Boolean);
+  return `<div class="topic-head">
+      <button class="btn label" data-back="1" title="Back to the board (Esc)">← Board</button>
+      <span class="name">${esc(t.topic)}</span>
+      <span class="meta">${t.wave ? `wave ${t.wave} of ${t.waves}` : "all landed"} · ${nodes.length} lane${nodes.length === 1 ? "" : "s"}${t.hasLanesFile ? "" : " · no lanes file, built from agent tags"}</span>
+      <span class="spacer"></span>
+      ${chats.map(c => `<button class="btn label" data-open="${esc(c.id)}" title="${esc(c.title)}">Open chat ↗</button>`).join("")}
+    </div>
+    <div class="topic-body">
+      <div class="dagwrap"><div class="dag" id="dag">${dag}<svg id="arrows"></svg></div></div>
+      ${panel}
+    </div>
+    <div class="under">
+      <div class="stats">
+        <span class="${q.open ? "hot" : ""}"><b>${q.open || 0}</b> open question${q.open === 1 ? "" : "s"}${q.total ? ` of ${q.total}` : ""}</span>
+        <span class="${p.answered ? "hot" : ""}"><b>${p.answered || 0}/${p.total || 0}</b> problems answered</span>
+        <span><b>${(t.rules || []).length}</b> new rule candidate${(t.rules || []).length === 1 ? "" : "s"}</span>
+      </div>
+      ${rules ? `<div><h2 class="label">Rule candidates</h2><ul class="alist">${rules}</ul></div>` : ""}
+      ${(t.topicAgents || []).length ? `<div><h2 class="label">Topic agents</h2><ul class="alist">${t.topicAgents.map(arow).join("")}</ul></div>` : ""}
+      ${(t.other || []).length ? `<div><h2 class="label">Other agents</h2><ul class="alist">${t.other.map(arow).join("")}</ul></div>` : ""}
+    </div>`;
+}
+
+// Arrows from each dependency to the lane that waits on it.
+function drawArrows() {
+  const dag = $("dag"), svg = $("arrows");
+  if (!dag || !svg || !view) return;
+  const t = (state.topics || []).find(x => x.topic === view.topic);
+  if (!t) return;
+  const box = dag.getBoundingClientRect();
+  const at = id => { const el = dag.querySelector(`.node[data-lane="${CSS.escape(id)}"]`); return el ? el.getBoundingClientRect() : null; };
+  let d = "";
+  for (const n of t.nodes) for (const dep of n.dependsOn || []) {
+    const a = at(dep), b = at(n.id);
+    if (!a || !b) continue;
+    const x1 = a.right - box.left, y1 = a.top + a.height / 2 - box.top;
+    const x2 = b.left - box.left - 3, y2 = b.top + b.height / 2 - box.top;
+    const mx = (x1 + x2) / 2;
+    d += `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2} M${x2 - 5},${y2 - 3.5} L${x2},${y2} L${x2 - 5},${y2 + 3.5} `;
+  }
+  svg.innerHTML = `<path d="${d}"/>`;
+}
+window.addEventListener("resize", () => requestAnimationFrame(drawArrows));
+function openTopic(topic, lane) { view = { topic, lane: lane || "" }; draw(); $("main").scrollTop = 0; }
+
+// Recent: the chats you most recently had open in Claude, as chips. Hidden while searching.
+function drawRecent(q) {
+  const r = $("recent");
+  const recent = q ? [] : state.sessions.filter(s => s.focused).sort((a, b) => b.focused - a.focused).slice(0, 6);
+  r.style.display = recent.length ? "" : "none";
+  r.innerHTML = `<span class="label">Recent</span>` + recent.map(s =>
+    `<button class="chip" data-id="${esc(s.id)}" title="${esc(s.title)}"><span class="ct">${esc(s.title)}</span><span class="ca">${ago(s.focused)}</span></button>`).join("");
+}
+
+// Keyboard selection over the tiles in on-screen order.
+function tiles() { return [...document.querySelectorAll("#main .tile")]; }
+function applySel(scroll) {
+  const ts = tiles();
+  sel = Math.max(0, Math.min(sel, ts.length - 1));
+  const show = document.activeElement === $("filter");
+  ts.forEach((t, i) => t.classList.toggle("sel", show && i === sel));
+  if (scroll && ts[sel]) ts[sel].scrollIntoView({ block: "nearest" });
+}
+
+window.render = payload => {
+  state = payload;
+  const key = JSON.stringify([payload.sessions, payload.topics, payload.needs, payload.pins, payload.hits, payload.indexing, payload.hotkey]);
+  if (key !== lastKey) { lastKey = key; draw(); if (isPickerOpen()) drawPicker(); }
+};
+window.focusFilter = () => { const f = $("filter"); f.focus(); f.select(); sel = 0; applySel(true); };
+
+// Clicks
+$("main").addEventListener("click", e => {
+  const ppb = e.target.closest("[data-pp]");
+  if (ppb) { e.stopPropagation(); native({ [ppb.dataset.act]: ppb.dataset.pp }); return; }
+  const pb = e.target.closest("[data-pin]");
+  if (pb) { e.stopPropagation(); togglePin(pb.dataset.pin); return; }
+  const up = e.target.closest("[data-open]");
+  if (up) { native({ open: up.dataset.open }); return; }
+  if (e.target.closest("#addTile")) { openPicker(); return; }
+  if (e.target.closest("#olderToggle")) { showOlder = !showOlder; draw(); return; }
+  if (e.target.closest("[data-back]")) { view = null; draw(); return; }
+  const node = e.target.closest(".node[data-lane]");
+  if (node) { view.lane = node.dataset.lane; draw(); return; }
+  const t = e.target.closest(".tile");
+  if (t && t.dataset.topic) { openTopic(t.dataset.topic); return; }   // a chat running lanes opens its topic
+  if (t) native({ open: t.dataset.id });
+});
+// Hovering a chat outlines its whole family (parent and sub-chats) on the board.
+$("main").addEventListener("mouseover", e => {
+  const t = e.target.closest(".tile");
+  const fam = t ? t.dataset.fam : null;
+  document.querySelectorAll("#main .tile").forEach(x => x.classList.toggle("fam", !!fam && x !== t && x.dataset.fam === fam));
+});
+$("main").addEventListener("mouseleave", () => document.querySelectorAll("#main .tile.fam").forEach(x => x.classList.remove("fam")));
+$("needs").addEventListener("click", e => { const c = e.target.closest(".chip"); if (c) openTopic(c.dataset.topic, c.dataset.lane); });
+$("recent").addEventListener("click", e => { const c = e.target.closest(".chip"); if (c) native({ open: c.dataset.id }); });
+$("pinOpen").onclick = openPicker;
+$("filter").addEventListener("input", () => { sel = 0; native({ query: query(), target: "filter" }); draw(); });
+$("filter").addEventListener("focus", () => applySel(false));
+$("filter").addEventListener("blur", () => applySel(false));
+
+// Picker
+const overlay = $("overlay");
+const isPickerOpen = () => overlay.classList.contains("open");
+function openPicker() { overlay.classList.add("open"); const q = $("pickq"); q.value = ""; pickSel = 0; native({ query: "", target: "picker" }); drawPicker(); q.focus(); }
+function closePicker() { overlay.classList.remove("open"); }
+function pickRows() {
+  const q = $("pickq").value.trim();
+  if (!q) return state.sessions.slice(0, 200).map(s => ({ s }));
+  const byId = new Map(state.sessions.map(s => [s.id, s]));
+  return (hitsFor("picker", q) || []).slice(0, 200).map(h => ({ s: byId.get(h.id), h })).filter(r => r.s);
+}
+function drawPicker() {
+  const rows = pickRows(); pickSel = Math.min(pickSel, Math.max(0, rows.length - 1));
+  const pins = new Set(state.pins);
+  const q = $("pickq").value.trim();
+  $("picklist").innerHTML = rows.map(({ s, h }, i) =>
+    `<li data-id="${esc(s.id)}" class="${i === pickSel ? "sel" : ""}"><div class="tt"><span class="t">${q ? mark(esc(s.title), q) : esc(s.title)}</span>${h && h.snip ? `<span class="sn">You said: ${mark(esc(h.snip), q)}</span>` : ""}</div><span class="m">${where(s)} · ${ago(s.activity)}</span><span class="p">${pins.has(s.id) ? "★ pinned" : ""}</span></li>`
+  ).join("") || `<li><span class="t" style="opacity:.6">No sessions match.</span></li>`;
+  const cur = $("picklist").querySelector("li.sel"); if (cur) cur.scrollIntoView({ block: "nearest" });
+}
+function togglePin(id) { native(state.pins.includes(id) ? { unpin: id } : { pin: id }); }
+$("pickq").addEventListener("input", () => { pickSel = 0; native({ query: $("pickq").value.trim(), target: "picker" }); drawPicker(); });
+$("picklist").addEventListener("click", e => { const li = e.target.closest("li[data-id]"); if (li) togglePin(li.dataset.id); });
+overlay.addEventListener("click", e => { if (e.target === overlay) closePicker(); });
+
+document.addEventListener("keydown", e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); isPickerOpen() ? closePicker() : openPicker(); return; }
+  if (isPickerOpen()) {
+    const rows = pickRows();
+    if (e.key === "Escape") closePicker();
+    else if (e.key === "ArrowDown") { pickSel = Math.min(rows.length - 1, pickSel + 1); drawPicker(); e.preventDefault(); }
+    else if (e.key === "ArrowUp") { pickSel = Math.max(0, pickSel - 1); drawPicker(); e.preventDefault(); }
+    else if (e.key === "Enter" && rows[pickSel]) togglePin(rows[pickSel].s.id);
+    return;
+  }
+  const f = $("filter");
+  if (e.key === "Escape" && view && !f.value) { view = null; draw(); return; }
+  if (e.key === "Escape") {
+    if (f.value) { f.value = ""; native({ query: "", target: "filter" }); sel = 0; draw(); } else f.blur();
+  } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    if (document.activeElement !== f) f.focus();
+    sel += e.key === "ArrowDown" ? 1 : -1; applySel(true); e.preventDefault();
+  } else if (e.key === "Enter") {
+    const t = tiles()[sel];
+    if (t && t.dataset.topic) openTopic(t.dataset.topic); else if (t) native({ open: t.dataset.id });
+  } else if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && document.activeElement !== f) f.focus();
+});
+
+draw();
+</script>
+</body>
+</html>

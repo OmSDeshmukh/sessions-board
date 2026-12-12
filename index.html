@@ -17,7 +17,8 @@
   --t-running: oklch(0.52 0.13 250);
   --t-input:   oklch(0.55 0.2 340);
   --t-review:  oklch(0.5 0.16 155);
-  --t-done:    oklch(0.6 0.15 70);
+  --t-done:    oklch(0.42 0.01 260);
+  --warn:      oklch(0.6 0.15 70);
   --t-pinned:  oklch(0.5 0.17 290);
   --t-plain:   oklch(0.5 0.02 260);
   --font: "Geist", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
@@ -35,7 +36,8 @@
     --t-running: oklch(0.65 0.12 250);
     --t-input:   oklch(0.72 0.22 340);
     --t-review:  oklch(0.72 0.19 155);
-    --t-done:    oklch(0.78 0.15 80);
+    --t-done:    oklch(0.82 0.01 260);
+    --warn:      oklch(0.78 0.15 80);
     --t-pinned:  oklch(0.68 0.18 290);
     --t-plain:   oklch(0.55 0.02 260);
   }
@@ -68,6 +70,7 @@ header .spacer { flex: 1; }
   border: 1px solid var(--border); padding: 5px 9px;
 }
 .btn:hover { background: var(--card); }
+.btn.label { font-family: var(--mono); font-size: 10px; white-space: nowrap; }
 
 main { flex: 1; overflow-y: auto; padding: 16px; }
 section { margin-bottom: 22px; }
@@ -102,27 +105,37 @@ section h2::after { content: ""; flex: 1; height: 1px; background: var(--border)
   flex: none; display: flex; align-items: center; gap: 6px;
   background: var(--t); color: var(--band-fg); padding: 5px 8px;
 }
-.band .time { margin-left: auto; opacity: .7; }
-.pp { font: inherit; font-size: 9px; line-height: 1; color: var(--band-fg); background: transparent; cursor: pointer;
+.band .time { margin-left: auto; opacity: .8; }
+.pp { font: inherit; font-size: 10px; line-height: 1; color: var(--band-fg); background: transparent; cursor: pointer;
   border: 1px solid color-mix(in oklch, var(--band-fg) 55%, transparent); padding: 2px 5px; margin-left: 4px; }
 .pp:hover { background: color-mix(in oklch, var(--band-fg) 18%, transparent); }
-.ubar { flex: none; height: 2px; background: color-mix(in oklch, var(--t) 15%, transparent); }
+.ubar { flex: none; height: 4px; background: color-mix(in oklch, var(--t) 15%, transparent); }
 .ubar i { display: block; height: 100%; background: var(--t); }
-.nid b { font-weight: 700; color: var(--fg); }
+#toast { position: fixed; left: 50%; bottom: 58px; transform: translateX(-50%); padding: 7px 12px; font-family: var(--mono); font-size: 11px;
+  background: var(--fg); color: var(--bg); opacity: 0; pointer-events: none; transition: opacity .15s; }
+#toast.on { opacity: 1; }
+.use .ctx, .use .ref { color: var(--fg); cursor: pointer; } .use .ctx.warn { font-weight: 700; color: var(--warn); } .use .ctx.full { color: var(--t-input); font-weight: 700; }
+.use .ref:hover, .use .ctx:hover { text-decoration: underline; text-underline-offset: 2px; }
 .pulse { width: 6px; height: 6px; border-radius: 50%; background: var(--band-fg); animation: pulse 1.2s ease-in-out infinite; }
 .band .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--band-fg); outline: 1.5px solid color-mix(in oklch, var(--band-fg) 40%, transparent); outline-offset: 1px; }
 @keyframes pulse { 0%,100% { opacity: .25 } 50% { opacity: 1 } }
+:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+input.field:focus-visible { outline: none; }
+@media (prefers-reduced-motion: reduce) {
+  .pulse { animation: none; opacity: 1; }
+  .tile { transition: none; } .tile:hover { transform: none; }
+}
 
 .body { flex: 1; min-height: 0; padding: 9px 10px 6px; display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
 .body .title { flex: none; }
 .body .detail { min-height: 0; flex-shrink: 1; }
 .title { font-weight: 700; font-size: 14px; line-height: 1.25;
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.detail { font-size: 12px; line-height: 1.35; opacity: .8;
+.detail { font-size: 12px; line-height: 1.35; color: color-mix(in oklch, var(--fg) 82%, var(--bg));
   display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
-.detail.ask { color: var(--t); opacity: 1; }
-.detail.you { opacity: .7; }
-.detail .who { font-family: var(--mono); font-size: 9px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-right: 6px; }
+.detail.ask { color: var(--t); }
+.detail.you { color: color-mix(in oklch, var(--fg) 72%, var(--bg)); }
+.detail .who { font-family: var(--mono); font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-right: 6px; }
 
 .foot {
   flex: none; display: flex; align-items: center; gap: 6px; padding: 5px 8px;
@@ -133,8 +146,12 @@ section h2::after { content: ""; flex: 1; height: 1px; background: var(--border)
   background: color-mix(in oklch, var(--t) 35%, transparent); color: var(--fg);
   max-width: 70%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tag { min-width: 0; }
-.tag i { font-style: normal; opacity: .55; }
-.nid { margin-left: auto; flex: none; white-space: nowrap; font-family: var(--mono); font-size: 8px; color: var(--muted); opacity: .7; }
+.tag i { font-style: normal; opacity: .8; }
+.nid { margin-left: auto; flex: none; white-space: nowrap; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+/* Usage row: context size and this chat's tokens, readable at a glance (the board's main job). */
+.use { flex: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 4px 8px 0;
+  font-family: var(--mono); font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.use b { font-weight: 700; color: var(--fg); }
 
 .pinbtn {
   position: absolute; right: 6px; top: 30px; width: 22px; height: 22px;
@@ -181,13 +198,15 @@ footer .hint { color: var(--muted); }
 
 /* Recent strip, search marks, keyboard selection */
 .recent { flex: none; display: flex; align-items: center; gap: 6px; padding: 8px 16px; border-bottom: 1px solid var(--border); overflow-x: auto; }
-.recent .label { color: var(--muted); margin-right: 4px; }
+.recent .label { color: var(--muted); margin-right: 4px; white-space: nowrap; flex: none; }
 .chip { font: inherit; display: flex; align-items: center; gap: 6px; max-width: 220px; padding: 4px 8px; cursor: pointer;
   background: color-mix(in oklch, var(--card) 70%, transparent); color: var(--fg); border: 1px solid var(--border); }
 .chip:hover { border-color: var(--muted); }
 .chip .ct { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.chip .ca { font-family: var(--mono); font-size: 9px; color: var(--muted); flex: none; }
-mark { background: color-mix(in oklch, var(--t-done) 45%, transparent); color: inherit; padding: 0 1px; }
+.chip .ca { font-family: var(--mono); font-size: 11px; color: var(--muted); flex: none; font-variant-numeric: tabular-nums; }
+.chip.top { max-width: 200px; } .chip.top .ca b { color: var(--fg); }
+.recent .sep { flex: none; width: 1px; align-self: stretch; margin: 2px 6px; background: var(--border); }
+mark { background: color-mix(in oklch, var(--warn) 45%, transparent); color: inherit; padding: 0 1px; }
 .detail.snip { opacity: .9; font-style: italic; }
 .tile.sel { outline: 2px solid var(--fg); outline-offset: 2px; }
 
@@ -205,7 +224,7 @@ mark { background: color-mix(in oklch, var(--t-done) 45%, transparent); color: i
 .s-landed { --s: var(--ok); } .s-progress { --s: var(--accent); } .s-waiting { --s: var(--neutral); } .s-needs { --s: var(--danger); }
 .tile.danger { border-top-color: var(--danger); border-right-color: var(--danger); border-bottom-color: var(--danger); }
 .lanes { flex: none; display: flex; flex-direction: column; gap: 3px; }
-.lanes .row { display: flex; align-items: center; gap: 4px; min-width: 0; font-family: var(--mono); font-size: 9px; color: var(--muted); }
+.lanes .row { display: flex; align-items: center; gap: 4px; min-width: 0; font-family: var(--mono); font-size: 10px; color: var(--muted); }
 .lanes .tp { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .lanes .wv { margin-left: auto; flex: none; }
 .ld { width: 7px; height: 7px; flex: none; background: var(--s); }
@@ -216,7 +235,11 @@ mark { background: color-mix(in oklch, var(--t-done) 45%, transparent); color: i
 .needsbar .label { color: var(--danger); white-space: nowrap; flex: none; font-size: 11px; margin-right: 4px; }
 .needsbar .label b { color: var(--danger); margin-left: 4px; }
 .chip.need { max-width: none; flex: none; padding: 6px 10px; border-left: 2px solid var(--danger); }
-.chip.need .ct { font-family: var(--mono); font-size: 12.5px; }
+.chip.need .ct { font-size: 12px; }
+.chip.need .ca { color: var(--fg); font-weight: 700; }
+.chip.need.r3, .chip.need.r4 { border-left-color: var(--border); }
+.chip.more { flex: none; color: var(--muted); font-size: 12px; }
+.needsbar.all { flex-wrap: wrap; overflow-x: visible; max-height: 40vh; overflow-y: auto; }
 
 /* View 2: one topic */
 .topic-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
@@ -237,10 +260,10 @@ mark { background: color-mix(in oklch, var(--t-done) 45%, transparent); color: i
 .node.on { outline: 2px solid var(--fg); outline-offset: 1px; }
 .node .nt { font-size: 12px; font-weight: 600; line-height: 1.25; }
 .node .nt b { font-family: var(--mono); margin-right: 5px; }
-.stchip { align-self: flex-start; font-family: var(--mono); font-size: 9px; text-transform: uppercase; letter-spacing: .05em;
+.stchip { align-self: flex-start; font-family: var(--mono); font-size: 10px; text-transform: uppercase; letter-spacing: .05em;
   padding: 1px 5px; background: color-mix(in oklch, var(--v, var(--neutral)) 22%, transparent); color: var(--fg);
   border: 1px solid color-mix(in oklch, var(--v, var(--neutral)) 55%, transparent); white-space: nowrap; }
-.v-ok { --v: var(--ok); } .v-bad { --v: var(--danger); } .v-warn { --v: var(--t-done); } .v-run { --v: var(--accent); } .v-none { --v: var(--neutral); }
+.v-ok { --v: var(--ok); } .v-bad { --v: var(--danger); } .v-warn { --v: var(--warn); } .v-run { --v: var(--accent); } .v-none { --v: var(--neutral); }
 .panel { border: 1px solid color-mix(in oklch, var(--border) 60%, transparent); padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
 .panel h3 { margin: 0; font-size: 13px; }
 .panel .sub { font-family: var(--mono); font-size: 10px; color: var(--muted); word-break: break-all; }
@@ -259,6 +282,50 @@ mark { background: color-mix(in oklch, var(--t-done) 45%, transparent); color: i
 .alist .am { flex: none; font-family: var(--mono); font-size: 10px; color: var(--muted); }
 .under h2 { margin: 0 0 6px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
 .under h2::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+
+/* Runs: every agent run in the selected lane, oldest first. Click one to open its trace. */
+.runs { display: flex; flex-direction: column; gap: 2px; border-top: 1px solid color-mix(in oklch, var(--border) 60%, transparent); padding-top: 8px; }
+.runs > .label { color: var(--muted); margin-bottom: 4px; }
+.run { display: grid; grid-template-columns: 38px 1fr auto; gap: 2px 8px; padding: 6px 6px; cursor: pointer; border-left: 2px solid transparent; }
+.run:hover { background: color-mix(in oklch, var(--card) 70%, transparent); }
+.run.on { background: var(--card); border-left-color: var(--fg); }
+.run .rt { font-family: var(--mono); font-size: 10px; color: var(--muted); padding-top: 1px; }
+.run .rs { font-family: var(--mono); font-size: 10px; text-transform: uppercase; color: var(--fg); padding-top: 1px; }
+.run .rh { grid-column: 2 / 4; font-size: 12px; line-height: 1.35; color: var(--fg); opacity: .85;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.run .rm { grid-column: 2 / 4; font-family: var(--mono); font-size: 10px; color: var(--muted); }
+.alist li[data-run] { cursor: pointer; } .alist li[data-run]:hover .ad { text-decoration: underline; }
+
+/* Agent trace: how one agent worked. Kind colours are for this view only. */
+:root { --k-search: oklch(0.6 0.13 290); --k-read: oklch(0.66 0.1 180); --k-edit: oklch(0.63 0.16 35);
+  --k-test: oklch(0.74 0.14 80); --k-build: oklch(0.62 0.11 125); --k-git: oklch(0.55 0.03 260);
+  --k-wait: oklch(0.72 0.02 260); --k-delegate: oklch(0.6 0.13 245); --k-handback: oklch(0.62 0.16 345);
+  --k-web: oklch(0.6 0.1 210); --k-other: oklch(0.5 0.01 260); }
+.trace { margin-top: 16px; border: 1px solid color-mix(in oklch, var(--border) 70%, transparent); padding: 12px 14px; display: flex; flex-direction: column; gap: 12px; }
+.trace .th { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.trace .th .tn { font-size: 13px; font-weight: 700; }
+.trace .th .tx { margin-left: auto; }
+.trace .lab { font-family: var(--mono); font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 4px; }
+.kbar { display: flex; height: 12px; overflow: hidden; background: color-mix(in oklch, var(--border) 40%, transparent); }
+.kbar i { display: block; height: 100%; min-width: 2px; }
+.klg { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 5px; font-family: var(--mono); font-size: 10px; color: var(--muted); }
+.klg span::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 4px; background: var(--c); vertical-align: -1px; }
+.kaxis { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10px; color: var(--muted); margin-top: 3px; }
+.tfacts { display: flex; flex-wrap: wrap; gap: 14px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.tfacts b { color: var(--fg); font-size: 13px; margin-right: 3px; }
+.tfacts .hot b { color: var(--danger); }
+.tlog { display: flex; flex-direction: column; }
+.ts { display: grid; grid-template-columns: 44px 9px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 4px 0;
+  border-top: 1px solid color-mix(in oklch, var(--border) 45%, transparent); font-size: 12px; }
+.ts .tt { font-family: var(--mono); font-size: 10px; color: var(--muted); }
+.ts .kd { width: 9px; height: 9px; background: var(--c); align-self: center; }
+.ts .tl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ts .tm { font-family: var(--mono); font-size: 10px; color: var(--muted); white-space: nowrap; }
+.ts .tm.err { color: var(--danger); }
+.ts.grp { cursor: pointer; } .ts.grp .tl b { font-weight: 600; }
+.ts.sub { padding-left: 0; } .ts.sub .tl { color: var(--muted); font-family: var(--mono); font-size: 11px; }
+.ts.say .tl { white-space: normal; font-style: italic; color: var(--muted); }
+.ts.resume .tl { font-family: var(--mono); font-size: 11px; text-transform: uppercase; color: var(--fg); }
 </style>
 </head>
 <body>
@@ -295,7 +362,7 @@ let lastKey = "";
 let pickSel = 0;
 let sel = 0;              // keyboard selection among tiles on the board
 let showOlder = false;
-const DAY = 86400000;
+const DAY = 86400000, HOUR = 3600000;
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -336,13 +403,14 @@ function hitsFor(target, q) {
 // Where a chat lives: its sidebar section, then its folder (dimmed); just the folder if unsectioned.
 const where = s => s.section ? `${esc(s.section)} <i>${esc(s.folder || "")}</i>` : `# ${esc(s.folder || "chat")}`;
 
+const isAsk = s => !!s.permission || !!s.needsAction || s.category === "blocked";
 function kind(s, pinned) {
   if (s.paused) return { cls: "paused", label: "Paused" };
   if (s.permission) return { cls: "input", label: "Approve" };
   if (s.running) return { cls: "running", label: "Running" };
   if (busy(s)) return { cls: "running", label: "Background" };
   if (s.unread) {
-    if (s.needsAction || s.category === "blocked") return { cls: "input", label: "Needs you" };
+    if (isAsk(s)) return { cls: "input", label: "Needs you" };
     if (s.category === "review_ready") return { cls: "review", label: "Review" };
     return { cls: "done", label: "Done" };
   }
@@ -397,6 +465,17 @@ function laneRows(s) {
   }).join("");
 }
 
+// Context the chat re-reads on every message. Yellow past 200k, red past 400k; "cold" when the
+// prompt cache has expired (1h idle), so the next message re-caches all of it. Click: /checkpoint.
+function ctxChip(s) {
+  const c = s.ctx || 0;
+  const cold = !busy(s) && c >= 120e3 && state.now - s.activity > HOUR;
+  if (c < 200e3 && !cold) return "";
+  const why = cold ? `Cache expired: your next message re-caches all ${fmtTok(c)}. A new chat from /checkpoint costs ~95k.`
+    : `Every message re-reads ${fmtTok(c)}.`;
+  return `<span class="ctx${c >= 400e3 ? " full" : c >= 200e3 ? " warn" : ""}" data-ckpt="${esc(s.id)}" title="${why} Click: open it with /checkpoint copied.">${cold ? "cold · " : ""}ctx ${fmtTok(c)}</span>`;
+}
+
 function tile(s, pins, hit) {
   const pinned = pins.has(s.id);
   const k = kind(s, pinned);
@@ -425,8 +504,10 @@ function tile(s, pins, hit) {
   const tps = topicsOf(s.id);
   const danger = tps.some(t => needsFor(t.topic).length);
   const lanes = tps.length ? `<div class="lanes">${laneRows(s)}</div>` : "";
-  return `<div class="tile ${k.cls}${pinned ? " pinned" : ""}${s.parent ? " child" : ""}${danger ? " danger" : ""}" data-id="${esc(s.id)}"${tps.length ? ` data-topic="${esc(tps[0].topic)}"` : ""} data-fam="${esc(familyOf(s))}" title="${esc(s.title)}">
-    <div class="band label">${working(s) ? '<span class="pulse"></span>' : ""}<span>${s.parent ? "↳ " : ""}${k.label}</span>${s.unread && busy(s) ? '<span class="dot" title="Unread"></span>' : ""}<span class="time">${hhmm(s.activity)}</span>${pp}</div>
+  const use = (hit ? `<span class="ref" data-ref="${esc(s.id)}" title="Copy a reference to this chat to paste into another one">ref</span>` : "")
+    + ctxChip(s) + (s.u5 > 0 ? `<span title="${USAGE_HELP}"><b>${fmtTok(s.u5)}</b> tok · 5h</span>` : "");
+  return `<div class="tile ${k.cls}${pinned ? " pinned" : ""}${s.parent ? " child" : ""}${danger ? " danger" : ""}" role="button" tabindex="0" data-id="${esc(s.id)}"${tps.length ? ` data-topic="${esc(tps[0].topic)}"` : ""} data-fam="${esc(familyOf(s))}" title="${esc(s.title)}">
+    <div class="band label">${working(s) ? '<span class="pulse"></span>' : ""}<span>${s.parent ? "↳ " : ""}${k.label}</span>${s.unread && busy(s) ? '<span class="dot" title="Unread"></span>' : ""}${s.running && s.turnStart ? `<span class="time" title="This turn started at ${hhmm(s.turnStart)}">${fmtDur((state.now - s.turnStart) / 1000)}</span>` : `<span class="time">${hhmm(s.activity)}</span>`}${pp}</div>
     ${share > 0 ? `<div class="ubar" title="${Math.round(share)}% of all usage in the last 5h"><i style="width:${Math.max(2, share).toFixed(1)}%"></i></div>` : ""}
     <div class="body">
       <div class="title">${q ? mark(esc(s.title), q) : esc(s.title)}</div>
@@ -434,7 +515,8 @@ function tile(s, pins, hit) {
       ${lanes}
       ${rel ? `<div class="rels">${rel}</div>` : ""}
     </div>
-    <div class="foot"><span class="tag" title="${esc((s.section ? s.section + " · " : "") + (s.folder || ""))}">${where(s)}</span><span class="nid">${s.u5 > 0 ? `<b title="${USAGE_HELP}">${fmtTok(s.u5)}</b>/5h · ` : ""}${ago(s.activity)}</span></div>
+    ${use ? `<div class="use">${use}</div>` : ""}
+    <div class="foot"><span class="tag" title="${esc((s.section ? s.section + " · " : "") + (s.folder || ""))}">${where(s)}</span><span class="nid" title="Last activity">${ago(s.activity)}</span></div>
     <button class="pinbtn" data-pin="${esc(s.id)}" title="${pinned ? "Unpin" : "Pin"}">${pinned ? "★" : "☆"}</button>
   </div>`;
 }
@@ -477,11 +559,13 @@ function draw() {
     const running = state.sessions.filter(busy).sort((a, b) => (b.u1 || 0) - (a.u1 || 0) || b.activity - a.activity);
     const pinnedOnly = state.sessions.filter(s => pins.has(s.id) && !busy(s) && !waitingOnYou(s))
       .sort((a, b) => state.pins.indexOf(a.id) - state.pins.indexOf(b.id));
-    // Within "Waiting": asks first, then review, then done.
-    const rank = s => s.permission ? -1 : (s.needsAction || s.category === "blocked") ? 0 : s.category === "review_ready" ? 1 : 2;
-    needs.sort((a, b) => rank(a) - rank(b) || b.activity - a.activity);
-    html = sec("Waiting", needs, "", "Nothing waiting on you.") +
+    // "Waiting" = chats that asked you something, approvals first; finished ones (review, then done) go under "Finished".
+    const rank = s => s.category === "review_ready" ? 0 : 1;
+    const asks = needs.filter(isAsk).sort((a, b) => !!b.permission - !!a.permission || b.activity - a.activity);
+    const done = needs.filter(s => !isAsk(s)).sort((a, b) => rank(a) - rank(b) || b.activity - a.activity);
+    html = sec("Waiting", asks, "", "Nothing waiting on you.") +
       sec("Running", running, "", "No session is working right now.") +
+      (done.length ? sec("Finished", done) : "") +
       sec("Pinned", pinnedOnly, `<button class="add" id="addTile"><span class="plus">+</span><span class="label">Pin a chat</span></button>`) +
       (older.length ? `<section><h2 class="label older" id="olderToggle" style="cursor:pointer">${showOlder ? "▾" : "▸"} Older unread · ${older.length}</h2>
         ${showOlder ? `<div class="grid">${older.map(s => tile(s, pins)).join("")}</div>` : ""}</section>` : "");
@@ -493,22 +577,47 @@ function draw() {
 }
 
 function drawCounts() {
-  const recentWaiting = state.sessions.filter(s => waitingOnYou(s) && !busy(s) && state.now - s.activity < DAY).length;
+  const recentWaiting = state.sessions.filter(s => waitingOnYou(s) && !busy(s) && isAsk(s) && state.now - s.activity < DAY).length;
   $("counts").innerHTML =
     `<span><b>${recentWaiting}</b> waiting</span><span><b>${state.sessions.filter(working).length}</b> running</span>` +
     (state.sessions.some(s => s.paused) ? `<span><b>${state.sessions.filter(s => s.paused).length}</b> paused</span>` : "") +
-    `<span title="${USAGE_HELP}"><b>${fmtTok(total5())}</b> used · 5h</span><span><b>${fmtTok(state.sessions.reduce((a, s) => a + (s.u1 || 0), 0))}</b> · 1h</span>` +
+    `<span title="${USAGE_HELP}"><b>${fmtTok(total5())}</b> tokens / 5h</span><span title="${USAGE_HELP}"><b>${fmtTok(state.sessions.reduce((a, s) => a + (s.u1 || 0), 0))}</b> / 1h</span>` +
     (state.indexing ? `<span>indexing chats…</span>` : "");
   $("hk").textContent = state.hotkey ? `${state.hotkey} anywhere · ↑↓ ↵ open` : "↑↓ ↵ open";
 }
 
+// A short note at the bottom of the window, gone after a few seconds.
+function toast(text) {
+  let t = $("toast");
+  if (!t) { t = document.createElement("div"); t.id = "toast"; t.setAttribute("role", "status"); document.body.appendChild(t); }
+  t.textContent = text; t.classList.add("on");
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove("on"), 3500);
+}
+
 // "Needs you" across every topic: each chip opens its topic (and lane).
+// One chip per topic (context reminders stay one per chat), worst first: failures, questions,
+// lanes not started, answered problem sets. Five show; "+N more" wraps the rest in.
+let needsAll = false;
+const needRank = x => x.kind === "context" ? 0 : x.kind === "lane" && !/ready, not started/.test(x.label) ? 1
+  : x.kind === "questions" ? 2 : x.kind === "lane" ? 3 : 4;
 function drawNeeds(q) {
   const n = $("needs");
   const list = q ? [] : (state.needs || []);
   n.style.display = list.length ? "" : "none";
-  n.innerHTML = `<span class="label">Needs you <b>${list.length}</b></span>` + list.map(x =>
-    `<button class="chip need" data-topic="${esc(x.topic)}" data-lane="${esc(x.lane)}" title="Open ${esc(x.topic)}"><span class="ct">${esc(x.label)}</span></button>`).join("");
+  const groups = new Map();
+  for (const x of list) {
+    const k = x.chat ? "chat:" + x.chat : "topic:" + x.topic;
+    const g = groups.get(k) || { items: [] };
+    g.items.push(x);
+    if (!g.top || needRank(x) < needRank(g.top)) g.top = x;
+    groups.set(k, g);
+  }
+  const gs = [...groups.values()].sort((a, b) => needRank(a.top) - needRank(b.top) || b.items.length - a.items.length);
+  const shown = needsAll ? gs : gs.slice(0, 5);
+  n.classList.toggle("all", needsAll);
+  n.innerHTML = `<span class="label" title="${list.length} items in ${gs.length} groups">Needs you <b>${list.length}</b></span>` + shown.map(({ top: x, items }) =>
+    `<button class="chip need r${needRank(x)}" data-topic="${esc(x.topic)}" data-lane="${esc(x.lane)}" data-chat="${esc(x.chat || "")}" title="${esc(items.map(i => i.label).join("\n"))}${x.chat ? "\nClick: opens the chat with /checkpoint copied" : ""}"><span class="ct">${items.length > 1 ? esc(x.topic) : esc(x.label)}</span>${items.length > 1 ? `<span class="ca">${items.length}</span>` : ""}</button>`).join("")
+    + (gs.length > 5 ? `<button class="chip more" data-more>${needsAll ? "Show fewer" : `+${gs.length - 5} more`}</button>` : "");
 }
 
 // View 2: the lane DAG by waves, the selected lane's stage chain, then the topic's loose ends.
@@ -521,7 +630,7 @@ function topicView(t) {
   const waves = [];
   for (const n of nodes) (waves[n.wave - 1] = waves[n.wave - 1] || []).push(n);
   const dag = waves.map((ws, i) => `<div class="wave"><span class="label">Wave ${i + 1}</span>${(ws || []).map(n =>
-    `<div class="node s-${esc(n.state)}${n.id === view.lane ? " on" : ""}" data-lane="${esc(n.id)}" title="${STATE_LABEL[n.state] || n.state}${n.needs.length ? ": " + esc(n.needs.join(", ")) : ""}">
+    `<div class="node s-${esc(n.state)}${n.id === view.lane ? " on" : ""}" role="button" tabindex="0" data-lane="${esc(n.id)}" title="${STATE_LABEL[n.state] || n.state}${n.needs.length ? ": " + esc(n.needs.join(", ")) : ""}">
        <div class="nt"><b>${esc(n.id)}</b>${esc(n.title || "")}</div>
        <span class="stchip ${n.stage ? vcls(n.stageStatus) : "v-none"}">${n.stage ? esc(n.stage) + (n.stageStatus ? " · " + esc(n.stageStatus) : "") : STATE_LABEL[n.state] || n.state}</span>
      </div>`).join("")}</div>`).join("");
@@ -541,11 +650,11 @@ function topicView(t) {
         <div class="sub">${esc(STATE_LABEL[lane.state] || lane.state)} · wave ${lane.wave}${lane.dependsOn.length ? " · after " + esc(lane.dependsOn.join(", ")) : ""} · ${fmtTok(lane.tokens || 0)} tok</div>
         ${lane.actionFile ? `<div class="sub">${esc(lane.actionFile)}</div>` : ""}</div>
       ${lane.needs.length ? `<div class="stchip v-bad">${esc(lane.needs.join(" · "))}</div>` : ""}
-      ${chain}</div>` : `<div class="panel"><div class="sub">No lanes yet.</div></div>`;
+      ${chain}${runsList(lane)}</div>` : `<div class="panel"><div class="sub">No lanes yet.</div></div>`;
 
   const q = t.questions || {}, p = t.problems || {};
   const rules = (t.rules || []).map(r => `<li><span class="am">${esc(r.id)}</span><span class="ad" title="${esc(r.never)}">Never ${esc(r.never)}</span><span class="am">${esc(r.origin)}</span></li>`).join("");
-  const arow = a => `<li><span class="ad" title="${esc(a.description)}">${esc(a.description)}</span><span class="am">${esc(a.stage)}</span><span class="stchip ${vcls(a.status)}">${esc(a.status)}</span><span class="am">${fmtTok(a.tokens || 0)} · ${fmtDur(a.duration || 0)}</span></li>`;
+  const arow = a => `<li data-run="${esc(a.id)}" title="Show how this agent worked"><span class="ad" title="${esc(a.description)}">${esc(a.description)}</span><span class="am">${esc(a.stage)}</span><span class="stchip ${vcls(a.status)}">${esc(a.status)}</span><span class="am">${fmtTok(a.tokens || 0)} · ${fmtDur(a.duration || 0)}</span></li>`;
   const chats = (t.chats || []).map(id => byId.get(id)).filter(Boolean);
   return `<div class="topic-head">
       <button class="btn label" data-back="1" title="Back to the board (Esc)">← Board</button>
@@ -558,6 +667,7 @@ function topicView(t) {
       <div class="dagwrap"><div class="dag" id="dag">${dag}<svg id="arrows"></svg></div></div>
       ${panel}
     </div>
+    ${traceSection()}
     <div class="under">
       <div class="stats">
         <span class="${q.open ? "hot" : ""}"><b>${q.open || 0}</b> open question${q.open === 1 ? "" : "s"}${q.total ? ` of ${q.total}` : ""}</span>
@@ -590,15 +700,89 @@ function drawArrows() {
   svg.innerHTML = `<path d="${d}"/>`;
 }
 window.addEventListener("resize", () => requestAnimationFrame(drawArrows));
-function openTopic(topic, lane) { view = { topic, lane: lane || "" }; draw(); $("main").scrollTop = 0; }
+function openTopic(topic, lane) { closeTrace(); view = { topic, lane: lane || "" }; draw(); $("main").scrollTop = 0; }
+
+// ---------- Runs and agent trace ----------
+function runsList(lane) {
+  const runs = lane.runs || [];
+  if (!runs.length) return "";
+  return `<div class="runs"><span class="label">Runs · click one to see how it worked</span>${runs.map(r => `
+    <div class="run${view.agent === r.id ? " on" : ""}" role="button" tabindex="0" data-run="${esc(r.id)}" title="${esc(r.description)}">
+      <span class="rt">${r.start ? hhmm(r.start) : "—"}</span><span class="rs">${esc(short(r.stage))}</span>
+      <span class="stchip ${vcls(r.status)}">${esc(r.status)}</span>
+      <div class="rh">${esc(r.headline || r.description)}</div>
+      <div class="rm">${fmtDur(r.duration || 0)} · ${fmtTok(r.tokens || 0)} tok</div>
+    </div>`).join("")}</div>`;
+}
+
+const KIND = { search: "Searched", read: "Read", edit: "Edited", test: "Ran tests", build: "Built / linted", git: "Git",
+  wait: "Waited", delegate: "Delegated", handback: "Handed back", web: "Web", other: "Ran" };
+const kc = k => `var(--k-${KIND[k] ? k : "other"})`;
+const mmss = t => { t = Math.max(0, Math.round(t)); return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`; };
+let openGroups = new Set();
+function openTrace(id) { view.agent = id; openGroups = new Set(); native({ trace: id }); draw(); }
+function closeTrace() { if (view && view.agent) { view.agent = ""; } native({ trace: "" }); }
+
+function traceSection() {
+  if (!view.agent) return "";
+  const t = state.trace;
+  if (!t || t.id !== view.agent) return `<div class="trace"><div class="sub">Reading this agent's transcript…</div></div>`;
+  const dur = Math.max(1, t.duration || 0);
+  const mix = (t.mix || []).map(m => `<i style="width:${(m.n / Math.max(1, t.calls) * 100).toFixed(2)}%;background:${kc(m.kind)}" title="${KIND[m.kind] || m.kind}: ${m.n}"></i>`).join("");
+  const legend = (t.mix || []).map(m => `<span style="--c:${kc(m.kind)}">${(KIND[m.kind] || m.kind).toLowerCase()} ${m.n}</span>`).join("");
+  // Positioned by time, so idle gaps (waiting to be resumed) show as empty track.
+  const phases = (t.phases || []).map(p => `<i style="position:absolute;left:${(p.from / dur * 100).toFixed(2)}%;width:${Math.max(0.4, (p.to - p.from) / dur * 100).toFixed(2)}%;background:${kc(p.kind)}" title="${KIND[p.kind] || p.kind} ${mmss(p.from)}–${mmss(p.to)}"></i>`).join("");
+  return `<div class="trace">
+    <div class="th"><span class="tn">${esc(t.description || "")}</span><span class="label" style="color:var(--muted)">${esc(short(t.type))}</span>
+      ${t.running ? `<span class="stchip v-run">running · live</span>` : ""}
+      <button class="btn label tx" data-closetrace="1" title="Close">✕</button></div>
+    <div class="tfacts"><span><b>${t.calls}</b>tool calls</span><span><b>${fmtDur(t.duration || 0)}</b>${t.running ? "so far" : "start to finish"}</span>
+      <span><b>${t.tests || 0}</b>test steps</span><span class="${t.errors ? "hot" : ""}"><b>${t.errors || 0}</b>errors</span>
+      <span><b>${t.resumes || 0}</b>resumed</span><span><b>${fmtTok(t.tokens || 0)}</b>tokens</span></div>
+    <div><div class="lab">What its calls were for</div><div class="kbar">${mix}</div><div class="klg">${legend}</div></div>
+    <div><div class="lab">Phases over time</div><div class="kbar" style="height:16px;position:relative">${phases}</div>
+      <div class="kaxis"><span>0:00</span><span>${mmss(dur / 2)}</span><span>${mmss(dur)}</span></div></div>
+    <div><div class="lab">Step by step</div><div class="tlog">${stepLog(t.steps || [])}</div></div>
+  </div>`;
+}
+
+// Consecutive calls of the same kind fold into one row ("Searched 9×"); click to open.
+function stepLog(steps) {
+  const items = [];
+  for (const s of steps) {
+    const last = items[items.length - 1];
+    if (s.kind !== "say" && s.kind !== "resume" && last && last.kind === s.kind && last.group) last.steps.push(s);
+    else items.push({ kind: s.kind, group: s.kind !== "say" && s.kind !== "resume", steps: [s] });
+  }
+  const row = (s, cls = "") => `<div class="ts ${cls}" title="${esc(s.detail || s.label)}"><span class="tt">${mmss(s.t)}</span>
+    <span class="kd" style="--c:${kc(s.kind)}"></span><span class="tl">${esc(s.label)}</span>
+    <span class="tm${s.err ? " err" : ""}">${s.err ? "error" : s.lines != null ? s.lines + " lines" : ""}</span></div>`;
+  return items.slice(-300).map((it, i) => {
+    const s = it.steps[0];
+    if (it.kind === "say") return `<div class="ts say"><span class="tt">${mmss(s.t)}</span><span></span><span class="tl">“${esc(s.label)}”</span><span></span></div>`;
+    if (it.kind === "resume") return `<div class="ts resume"><span class="tt">${mmss(s.t)}</span><span class="kd" style="--c:var(--fg)"></span><span class="tl">${esc(s.label)}</span><span></span></div>`;
+    if (it.steps.length === 1) return row(s);
+    const key = `${s.t}-${it.kind}`, open = openGroups.has(key);
+    const errs = it.steps.filter(x => x.err).length;
+    return `<div class="ts grp" data-grp="${esc(key)}"><span class="tt">${mmss(s.t)}</span><span class="kd" style="--c:${kc(it.kind)}"></span>
+      <span class="tl">${open ? "▾" : "▸"} <b>${KIND[it.kind] || it.kind} ${it.steps.length}×</b> <span style="color:var(--muted)">${esc(s.label)}${it.steps.length > 1 ? " …" : ""}</span></span>
+      <span class="tm${errs ? " err" : ""}">${errs ? errs + " error" + (errs > 1 ? "s" : "") : mmss(it.steps[it.steps.length - 1].t - s.t)}</span></div>`
+      + (open ? it.steps.map(x => row(x, "sub")).join("") : "");
+  }).join("");
+}
 
 // Recent: the chats you most recently had open in Claude, as chips. Hidden while searching.
 function drawRecent(q) {
   const r = $("recent");
   const recent = q ? [] : state.sessions.filter(s => s.focused).sort((a, b) => b.focused - a.focused).slice(0, 6);
-  r.style.display = recent.length ? "" : "none";
-  r.innerHTML = `<span class="label">Recent</span>` + recent.map(s =>
-    `<button class="chip" data-id="${esc(s.id)}" title="${esc(s.title)}"><span class="ct">${esc(s.title)}</span><span class="ca">${ago(s.focused)}</span></button>`).join("");
+  // The three chats using the most tokens in the last 5h come first: what to pause or checkpoint.
+  const t5 = total5();
+  const top = q || !t5 ? [] : state.sessions.filter(s => s.u5 > 0).sort((a, b) => b.u5 - a.u5).slice(0, 3);
+  r.style.display = recent.length || top.length ? "" : "none";
+  r.innerHTML = (top.length ? `<span class="label" title="${USAGE_HELP}">Top · 5h</span>` + top.map(s =>
+      `<button class="chip top" data-id="${esc(s.id)}" title="${esc(s.title)}: ${fmtTok(s.u5)} tokens, ${Math.round(s.u5 / t5 * 100)}% of the last 5h"><span class="ct">${esc(s.title)}</span><span class="ca"><b>${fmtTok(s.u5)}</b> ${Math.round(s.u5 / t5 * 100)}%</span></button>`).join("") + `<span class="sep"></span>` : "")
+    + (recent.length ? `<span class="label">Recent</span>` + recent.map(s =>
+      `<button class="chip" data-id="${esc(s.id)}" title="${esc(s.title)}"><span class="ct">${esc(s.title)}</span><span class="ca">${ago(s.focused)}</span></button>`).join("") : "");
 }
 
 // Keyboard selection over the tiles in on-screen order.
@@ -613,7 +797,7 @@ function applySel(scroll) {
 
 window.render = payload => {
   state = payload;
-  const key = JSON.stringify([payload.sessions, payload.topics, payload.needs, payload.pins, payload.hits, payload.indexing, payload.hotkey]);
+  const key = JSON.stringify([payload.sessions, payload.topics, payload.needs, payload.pins, payload.hits, payload.indexing, payload.hotkey, payload.trace]);
   if (key !== lastKey) { lastKey = key; draw(); if (isPickerOpen()) drawPicker(); }
 };
 window.focusFilter = () => { const f = $("filter"); f.focus(); f.select(); sel = 0; applySel(true); };
@@ -624,13 +808,27 @@ $("main").addEventListener("click", e => {
   if (ppb) { e.stopPropagation(); native({ [ppb.dataset.act]: ppb.dataset.pp }); return; }
   const pb = e.target.closest("[data-pin]");
   if (pb) { e.stopPropagation(); togglePin(pb.dataset.pin); return; }
+  const ck = e.target.closest("[data-ckpt]");
+  if (ck) { e.stopPropagation(); native({ copy: "/checkpoint", chat: ck.dataset.ckpt }); toast("/checkpoint copied: press ⌘V then ↵ in the chat"); return; }
+  const rf = e.target.closest("[data-ref]");
+  if (rf) {
+    e.stopPropagation();
+    const s = byId.get(rf.dataset.ref);
+    native({ copy: `Ref: earlier chat "${s ? s.title : ""}" (${rf.dataset.ref}). Find what's needed with search_session_transcripts for "${query()}"; don't load the whole chat.` });
+    toast("Reference copied: paste it into your message"); return;
+  }
   const up = e.target.closest("[data-open]");
   if (up) { native({ open: up.dataset.open }); return; }
   if (e.target.closest("#addTile")) { openPicker(); return; }
   if (e.target.closest("#olderToggle")) { showOlder = !showOlder; draw(); return; }
-  if (e.target.closest("[data-back]")) { view = null; draw(); return; }
+  if (e.target.closest("[data-back]")) { closeTrace(); view = null; draw(); return; }
+  if (e.target.closest("[data-closetrace]")) { closeTrace(); draw(); return; }
+  const grp = e.target.closest("[data-grp]");
+  if (grp) { const k = grp.dataset.grp; openGroups.has(k) ? openGroups.delete(k) : openGroups.add(k); draw(); return; }
+  const run = e.target.closest("[data-run]");
+  if (run) { openTrace(run.dataset.run); return; }
   const node = e.target.closest(".node[data-lane]");
-  if (node) { view.lane = node.dataset.lane; draw(); return; }
+  if (node) { if (view.lane !== node.dataset.lane) closeTrace(); view.lane = node.dataset.lane; draw(); return; }
   const t = e.target.closest(".tile");
   if (t && t.dataset.topic) { openTopic(t.dataset.topic); return; }   // a chat running lanes opens its topic
   if (t) native({ open: t.dataset.id });
@@ -642,7 +840,12 @@ $("main").addEventListener("mouseover", e => {
   document.querySelectorAll("#main .tile").forEach(x => x.classList.toggle("fam", !!fam && x !== t && x.dataset.fam === fam));
 });
 $("main").addEventListener("mouseleave", () => document.querySelectorAll("#main .tile.fam").forEach(x => x.classList.remove("fam")));
-$("needs").addEventListener("click", e => { const c = e.target.closest(".chip"); if (c) openTopic(c.dataset.topic, c.dataset.lane); });
+$("needs").addEventListener("click", e => {
+  if (e.target.closest("[data-more]")) { needsAll = !needsAll; drawNeeds(query()); return; }
+  const c = e.target.closest(".chip"); if (!c) return;
+  if (c.dataset.chat) { native({ copy: "/checkpoint", chat: c.dataset.chat }); toast("/checkpoint copied: press ⌘V then ↵ in the chat"); }
+  else openTopic(c.dataset.topic, c.dataset.lane);
+});
 $("recent").addEventListener("click", e => { const c = e.target.closest(".chip"); if (c) native({ open: c.dataset.id }); });
 $("pinOpen").onclick = openPicker;
 $("filter").addEventListener("input", () => { sel = 0; native({ query: query(), target: "filter" }); draw(); });
@@ -675,6 +878,9 @@ $("picklist").addEventListener("click", e => { const li = e.target.closest("li[d
 overlay.addEventListener("click", e => { if (e.target === overlay) closePicker(); });
 
 document.addEventListener("keydown", e => {
+  // Enter on a focused tile, lane or run acts like a click (Tab reaches them).
+  const fe = document.activeElement;
+  if (e.key === "Enter" && fe && fe.getAttribute("role") === "button" && fe.tagName !== "BUTTON") { e.preventDefault(); fe.click(); return; }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); isPickerOpen() ? closePicker() : openPicker(); return; }
   if (isPickerOpen()) {
     const rows = pickRows();
@@ -685,7 +891,8 @@ document.addEventListener("keydown", e => {
     return;
   }
   const f = $("filter");
-  if (e.key === "Escape" && view && !f.value) { view = null; draw(); return; }
+  if (e.key === "Escape" && view && view.agent && !f.value) { closeTrace(); draw(); return; }
+  if (e.key === "Escape" && view && !f.value) { closeTrace(); view = null; draw(); return; }
   if (e.key === "Escape") {
     if (f.value) { f.value = ""; native({ query: "", target: "filter" }); sel = 0; draw(); } else f.blur();
   } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {

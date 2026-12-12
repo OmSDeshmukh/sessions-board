@@ -63,6 +63,7 @@ final class SessionReader {
         var pendingTool = ""             // a main-chain tool call with no result yet (latest one)
         var pendingAt: Double = 0        // when the oldest unanswered call was made (epoch s)
         var mtime: Double = 0            // when the transcript last changed (epoch s)
+        var ctx: Double = 0              // context tokens the latest reply was given
     }
     private var bgCache: [String: (Date, TranscriptState)] = [:]  // transcript path -> (mtime, state)
 
@@ -158,6 +159,7 @@ final class SessionReader {
         if t.turnOpen && !t.pendingTool.isEmpty {
             s["pendingTool"] = t.pendingTool; s["pendingAt"] = t.pendingAt; s["transcriptAt"] = t.mtime
         }
+        s["ctx"] = t.ctx
         return s
     }
 
@@ -211,6 +213,7 @@ final class SessionReader {
         guard let tail = readChunk(url, max: 1024 * 1024, fromEnd: true) else { return TranscriptState() }
         var open = false
         var pending: [String: (name: String, at: Double)] = [:]   // tool-use id -> tool, call time
+        var ctx: Double = 0
 
         var launched: [(id: String, name: String, desc: String, at: Date)] = []
         var confirmed = Set<String>()
@@ -231,6 +234,16 @@ final class SessionReader {
             if (d["isSidechain"] as? Bool) != true {
                 open = SessionReader.turnOpen(d, open)
                 if !open { pending.removeAll() }
+                // Context in use = everything the latest reply was given: input + cache write + cache read.
+                // A compaction resets it to its post-compaction size until the next reply.
+                if (d["type"] as? String) == "assistant", let u = (d["message"] as? [String: Any])?["usage"] as? [String: Any] {
+                    let n = { (k: String) in (u[k] as? NSNumber)?.doubleValue ?? 0 }
+                    let c = n("input_tokens") + n("cache_creation_input_tokens") + n("cache_read_input_tokens")
+                    if c > 0 { ctx = c }
+                } else if (d["subtype"] as? String) == "compact_boundary",
+                          let post = ((d["compactMetadata"] as? [String: Any])?["postTokens"] as? NSNumber)?.doubleValue {
+                    ctx = post
+                }
                 for b in blocks {
                     if (b["type"] as? String) == "tool_use", let id = b["id"] as? String {
                         pending[id] = (b["name"] as? String ?? "", at.timeIntervalSince1970)
@@ -280,7 +293,7 @@ final class SessionReader {
             .map { $0.desc }
         // Stale guard: an open turn whose transcript hasn't moved in 6h is a dead one.
         if now.timeIntervalSince(mtime) > 6 * 3600 { open = false }
-        var st = TranscriptState(live: live, turnOpen: open, mtime: mtime.timeIntervalSince1970)
+        var st = TranscriptState(live: live, turnOpen: open, mtime: mtime.timeIntervalSince1970, ctx: ctx)
         if open, let latest = pending.values.max(by: { $0.at < $1.at }) {
             st.pendingTool = latest.name
             st.pendingAt = pending.values.map(\.at).min() ?? latest.at
@@ -345,6 +358,7 @@ final class SessionReader {
             "focused": focused,
             "unread": unread,
             "running": running,
+            "turnStart": running ? turnEdge : 0,
             "category": category,
             "needsAction": needsAction,
             "detail": detail,

@@ -37,17 +37,28 @@ final class TopicReader {
         var topic = "", lane = "", stageText = ""     // from the tag; lane "*" = topic-wide
         var start: Double = 0, end: Double = 0        // epoch seconds
         var verdict = "", reason = ""
+        var headline = ""                             // one line saying what it did, from its report
         var tokens: Double = 0
     }
 
     private struct MetaCache { var mtime: Date; var agent: Agent }
-    private struct FileCache { var mtime: Date; var start: Double; var verdict: String; var reason: String }
+    private struct FileCache { var mtime: Date; var start: Double; var verdict: String; var reason: String; var headline: String }
     private struct TokCache { var offset: UInt64; var total: Double; var recent: [String: Double] }
     private var metas: [String: MetaCache] = [:]       // meta.json path
     private var files: [String: FileCache] = [:]       // agent .jsonl path
     private var toks: [String: TokCache] = [:]
     private var textCache: [String: (Date, String)] = [:]
     private let rulesURL: URL
+    private var agentIndex: [String: Agent] = [:]     // last read's agents, for trace lookups
+    private let tracer = AgentTracer()
+
+    /// How one agent worked, step by step (see AgentTrace.swift). Nil if the agent isn't known.
+    func trace(_ id: String) -> [String: Any]? {
+        guard let a = agentIndex[id] else { return nil }
+        var t = tracer.trace(a.file, description: a.description, type: a.type, finished: a.finished, tokens: a.tokens)
+        t?["id"] = id
+        return t
+    }
     private let tagRe = try! NSRegularExpression(pattern: #"^\s*\[([A-Za-z0-9._-]+)/([A-Za-z0-9*._-]+)\]\s*([^:]*):?"#)
 
     init(rulesURL: URL? = nil) {
@@ -71,6 +82,7 @@ final class TopicReader {
             agents += mine
         }
         let byId = Dictionary(agents.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        agentIndex = byId
 
         // Depth-1 ancestor of every agent, for the token roll-up.
         func top(_ a: Agent) -> String {
@@ -228,7 +240,7 @@ final class TopicReader {
                 needs.append("ready, not started \(fmtWait(now - r))")
             }
         }
-        let current = agents.last
+        let current = agents.last { stages.contains($0.type) } ?? agents.last
         let state = landed ? "landed" : !needs.isEmpty ? "needs" : agents.isEmpty ? "waiting" : "progress"
         return [
             "id": n.id, "title": n.title.isEmpty ? (current.map { stripTag($0.description) } ?? "") : n.title,
@@ -236,6 +248,7 @@ final class TopicReader {
             "stage": current.map { short($0.type) } ?? "", "stageStatus": current.map(status) ?? "",
             "chain": chain, "tokens": agents.reduce(0) { $0 + $1.tokens },
             "landedAt": pushed.map { $0.end }.max() ?? 0, "ready": readySince != nil && agents.isEmpty,
+            "runs": agents.map { row($0, alive: alive, now: now) },
         ]
     }
 
@@ -272,6 +285,7 @@ final class TopicReader {
 
     static func row(_ a: Agent, alive: Bool, now: Double) -> [String: Any] {
         [
+            "id": a.id, "headline": a.headline,
             "description": a.lane == "*" ? stripTag(a.description) : a.description,
             "stage": a.stageText.isEmpty ? short(a.type) : a.stageText, "type": a.type,
             "status": status(a, alive: alive),
@@ -356,18 +370,20 @@ final class TopicReader {
         guard let mt = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date else { return }
         a.end = mt.timeIntervalSince1970
         if let f = files[path], f.mtime == mt {
-            a.start = f.start; a.verdict = f.verdict; a.reason = f.reason
+            a.start = f.start; a.verdict = f.verdict; a.reason = f.reason; a.headline = f.headline
         } else {
             var start = files[path]?.start ?? 0
             if start == 0, let head = readChunk(a.file, max: 16 * 1024, fromEnd: false) {
                 start = TopicReader.firstTimestamp(head) ?? mt.timeIntervalSince1970
             }
-            var verdict = "", reason = ""
+            var verdict = "", reason = "", headline = ""
             if a.finished || a.depth == 1, let tail = readChunk(a.file, max: 256 * 1024, fromEnd: true) {
-                (verdict, reason) = TopicReader.verdict(TopicReader.finalReport(tail), integrator: a.type == "integrator")
+                let report = TopicReader.finalReport(tail)
+                (verdict, reason) = TopicReader.verdict(report, integrator: a.type == "integrator")
+                if a.finished { headline = agentHeadline(report, type: a.type) }
             }
-            files[path] = FileCache(mtime: mt, start: start, verdict: verdict, reason: reason)
-            a.start = start; a.verdict = verdict; a.reason = reason
+            files[path] = FileCache(mtime: mt, start: start, verdict: verdict, reason: reason, headline: headline)
+            a.start = start; a.verdict = verdict; a.reason = reason; a.headline = headline
         }
         a.tokens = tokens(a.file)
     }

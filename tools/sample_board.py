@@ -19,7 +19,7 @@ MIN = 60_000
 def chat(id, title, mins_ago, **kw):
     s = dict(id=id, title=title, activity=now - mins_ago * MIN, focused=now - (mins_ago + 5) * MIN,
              background=[], category="", detail="", folder="app", fork=False, needsAction="", parent="",
-             paused=False, proc=False, running=False, section="", unread=False, u1=0, u5=0, ud=0)
+             paused=False, proc=False, running=False, section="", unread=False, u1=0, u5=0, ud=0, ctx=0, turnStart=0)
     s.update(kw)
     return s
 
@@ -33,11 +33,11 @@ sessions = [
     chat("local_done", "Write release notes v2.3", 41, section="Docs", folder="docs", unread=True,
          category="completed", detail="Drafted notes for 14 merged PRs, grouped by area."),
     chat("local_fixture", "Build todo-app v2", 1, section="Todo app", folder="todo-app", proc=True, running=True,
-         lastPrompt="Run lanes A to F from the plan; ping me if a verifier fails", u1=1.9e6, u5=5.2e6, ud=6.1e6),
+         lastPrompt="Run lanes A to F from the plan; ping me if a verifier fails", u1=1.9e6, u5=5.2e6, ud=6.1e6, ctx=4.3e5, turnStart=now - 48 * MIN),
     chat("local_db", "Migrate DB to Postgres 17", 2, section="Backend", folder="api", proc=True, running=True,
-         lastPrompt="Write the migration and a rollback, then run it against staging", u1=8.4e5, u5=2.1e6, ud=2.4e6),
+         lastPrompt="Write the migration and a rollback, then run it against staging", u1=8.4e5, u5=2.1e6, ud=2.4e6, ctx=2.4e5, turnStart=now - 12 * MIN),
     chat("local_slow", "Investigate slow orders query", 6, section="Backend", folder="api", proc=True,
-         running=True, parent="local_db", lastPrompt="Why does /orders take 3s on staging?", u1=2.2e5, u5=3e5, ud=3e5),
+         running=True, parent="local_db", lastPrompt="Why does /orders take 3s on staging?", u1=2.2e5, u5=3e5, ud=3e5, turnStart=now - 6 * MIN),
     chat("local_bg", "Dev servers", 14, section="Todo app", folder="todo-app", proc=True,
          background=["Start dev servers", "Watch e2e run"], detail="Servers up on :3000 and :8080.", u1=4e4, u5=1.5e5),
     chat("local_paused", "Bulk image resize", 30, section="Ideas", folder="media", proc=True, paused=True,
@@ -72,6 +72,9 @@ def calm(o, i=[0]):
         for v in o:
             calm(v)
 calm(lanes)
+
+lanes["needs"].append(dict(kind="context", chat="local_fixture", topic="", lane="",
+                           label="Build todo-app v2: context 430k, /checkpoint"))
 
 payload = dict(sessions=sessions, topics=lanes["topics"], needs=lanes["needs"], pins=["local_pin"],
                now=now, hits={}, indexing=False, hotkey="⌥Space")

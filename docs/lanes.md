@@ -73,7 +73,25 @@ These rules raise a **Needs you** item. A lane that has landed never raises one.
 Plans with no agents that are older than 7 days stop raising alerts. Topics that have fully landed
 drop off after 7 quiet days.
 
-## 5. Optional markdown counters
+## 5. Runs and agent traces
+
+The lane panel lists every agent run, oldest first, with one line saying what it did. The line comes
+from the agent's own report; no model call is made.
+
+| Stage | Built from |
+|---|---|
+| builder | `Amendment N applied`, the `VERIFY:` line, the number of `.wt-*` worktrees |
+| reviewer | count of lines starting `PASS` against `FAIL`, `WRONG`, `MISSING`, `PARTIAL`…, plus the first problem |
+| verifier | the `UNREACHABLE:` reason or `JOURNEYS:` line, plus `EVIDENCE:` |
+| integrator | each `PUSHED: <repo> <branch> <a..b>` line, or the `STOPPED BECAUSE:` reason |
+| anything else | the report's first line, or the agent's description |
+
+Click a run to open its trace: tool calls, errors, resumes, a bar of what the calls were for, phases
+over time, and a step log. Shell commands are sorted by purpose (search, read, edit, test, build, git,
+wait), because agents do most work through Bash. Idle gaps over 2 minutes stay empty. The trace updates
+while the agent runs.
+
+## 6. Optional markdown counters
 
 | File | Counted |
 |---|---|

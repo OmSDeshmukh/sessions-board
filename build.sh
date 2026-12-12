@@ -6,7 +6,7 @@ cd "${0:A:h}"
 APP="Sessions Board.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-swiftc -O -target "$(uname -m)-apple-macos13.0" -o "$APP/Contents/MacOS/SessionsBoard" main.swift Reader.swift ChatIndex.swift Processes.swift Search.swift TopicReader.swift -framework Cocoa -framework WebKit
+swiftc -O -target "$(uname -m)-apple-macos13.0" -o "$APP/Contents/MacOS/SessionsBoard" main.swift Reader.swift ChatIndex.swift Processes.swift Search.swift TopicReader.swift AgentTrace.swift -framework Cocoa -framework WebKit
 cp index.html "$APP/Contents/Resources/"
 cp icon/AppIcon.icns "$APP/Contents/Resources/"
 cat > "$APP/Contents/Info.plist" <<'PLIST'

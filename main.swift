@@ -32,6 +32,7 @@ final class Board {
                 ChatRef(id: a[i + 2], cwd: dir.path, subagents: dir.appendingPathComponent("subagents"), alive: true))
     }()
     private var taggedChats = Set<String>()     // chats that ran lane agents: scanned whatever their age
+    static let checkpointAt: Double = 400_000   // context tokens: every message re-reads this much; remind to /checkpoint
     private var lastSweep = Date.distantPast
     var indexing = true
 
@@ -96,11 +97,21 @@ final class Board {
         let roots = Set(sessions.compactMap { $0["cwd"] as? String }.filter { !$0.isEmpty })
         let r = topicReader.read(refs, roots: Array(roots))
         (topics, needs) = (r.topics, r.needs)
+        // Checkpoint reminders: chats active in the last 24h re-reading 400k+ on every message.
+        let dayAgo = now.timeIntervalSince1970 * 1000 - 86_400_000
+        for s in sessions where (s["ctx"] as? Double ?? 0) >= Board.checkpointAt && (s["activity"] as? Double ?? 0) > dayAgo {
+            needs.append(["kind": "context", "chat": s["id"] as? String ?? "", "topic": "", "lane": "",
+                          "label": "\(s["title"] as? String ?? "Chat"): context \(Int((s["ctx"] as? Double ?? 0) / 1000))k, /checkpoint"])
+        }
         if sweep { taggedChats = r.tagged } else { taggedChats.formUnion(r.tagged) }
         if let d = demo {
             let x = d.reader.read([d.ref], roots: [d.ref.cwd])
             topics += x.topics; needs += x.needs
         }
+    }
+
+    func trace(_ id: String) -> [String: Any]? {
+        topicReader.trace(id) ?? demo?.reader.trace(id)
     }
 
     func docs() -> [SearchDoc] {
@@ -125,6 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     var web: WKWebView!
     let board = Board()
     let work = DispatchQueue(label: "sessions-board.work")
+    var traceId = ""                          // agent whose trace the topic view has open; touched only on `work`
     var queries: [String: String] = [:]      // "filter" | "picker" -> query; touched only on `work`
     var timer: Timer?
     var pageReady = false
@@ -226,8 +238,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             for (target, q) in active { hits[target] = ["q": q, "list": searchChats(q, docs)] }
         }
         let sessions = board.sessions.map { s -> [String: Any] in var c = s; c.removeValue(forKey: "cli"); c.removeValue(forKey: "cwd"); return c }
-        let payload: [String: Any] = ["sessions": sessions, "topics": board.topics, "needs": board.needs, "pins": pins, "now": now, "hits": hits,
+        var payload: [String: Any] = ["sessions": sessions, "topics": board.topics, "needs": board.needs, "pins": pins, "now": now, "hits": hits,
                                       "indexing": board.indexing, "hotkey": hotKeyOK ? "⌥Space" : ""]
+        if !traceId.isEmpty, let t = board.trace(traceId) { payload["trace"] = t }
         guard let json = try? JSONSerialization.data(withJSONObject: payload),
               let s = String(data: json, encoding: .utf8) else { return }
         DispatchQueue.main.async { [self] in
@@ -243,6 +256,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         if let id = body["open"] as? String, id.hasPrefix("local_"),
            let url = URL(string: "claude://claude.ai/epitaxy/\(id)") {
             NSWorkspace.shared.open(url)
+        } else if let text = body["copy"] as? String {
+            // Puts text on the clipboard and, given a chat, opens it; you paste and send.
+            // The board never types into Claude itself.
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+            if let id = body["chat"] as? String, id.hasPrefix("local_"),
+               let url = URL(string: "claude://claude.ai/epitaxy/\(id)") { NSWorkspace.shared.open(url) }
         } else if let id = body["pin"] as? String {
             if !pins.contains(id) { pins = pins + [id] }
             work.async { self.push() }
@@ -253,6 +273,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             work.async { _ = self.board.procs.pause(id); self.refreshPaused(); self.push() }
         } else if let id = body["resume"] as? String {
             work.async { _ = self.board.procs.resume(id); self.refreshPaused(); self.push() }
+        } else if let id = body["trace"] as? String {
+            work.async { self.traceId = id; self.push() }
         } else if let q = body["query"] as? String, let target = body["target"] as? String {
             work.async { self.queries[target] = q; self.push() }
         }
@@ -351,6 +373,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
 //                                     <dir>/subagents, <dir>/actions, <dir>/questions, … , <dir>/rules.md
 
 let args = CommandLine.arguments
+if let i = args.firstIndex(of: "--trace"), i + 1 < args.count {
+    // --trace <agentId>: one agent's step trace (any agent the board can see), as JSON.
+    // --trace <agentId> <fixtureDir>: same, from a fixture laid out like --topics <dir>.
+    var t: [String: Any]
+    if i + 2 < args.count {
+        let dir = URL(fileURLWithPath: args[i + 2])
+        let r = TopicReader(rulesURL: dir.appendingPathComponent("rules.md"))
+        _ = r.read([ChatRef(id: "local_fixture", cwd: dir.path, subagents: dir.appendingPathComponent("subagents"), alive: true)], roots: [dir.path])
+        t = r.trace(args[i + 1]) ?? ["error": "agent not found in fixture"]
+    } else {
+        let b = Board(); b.refresh(budget: 0)
+        t = b.trace(args[i + 1]) ?? ["error": "agent not found among tagged lane chats"]
+    }
+    print(String(decoding: try! JSONSerialization.data(withJSONObject: t, options: [.prettyPrinted, .sortedKeys]), as: UTF8.self))
+    exit(0)
+}
 if let i = args.firstIndex(of: "--topics") {
     var out: [String: Any]
     if i + 1 < args.count {

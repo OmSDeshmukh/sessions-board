@@ -1,3 +1,5 @@
 Sessions Board.app/
 .DS_Store
 *.zip
+LOG.md
+project.json

@@ -30,24 +30,28 @@ final class TopicReader {
     static let amendLimit = 2
     static let readyAfter: Double = 30 * 60       // dependencies landed but nothing started this long: needs you
     static let staleLanes: Double = 7 * 86400     // a lanes file with no agents anywhere stops alerting after this
+    static let tileAgentsFor: Double = 86400      // a chat's finished agents stay listed this long
+    static let tileAgentsMax = 30
 
     struct Agent {
         let id: String, chat: String, file: URL
         var type = "", description = "", depth = 1, parent = "", finished = false
         var topic = "", lane = "", stageText = ""     // from the tag; lane "*" = topic-wide
-        var start: Double = 0, end: Double = 0        // epoch seconds
+        var start: Double = 0, end: Double = 0        // epoch seconds; end = the file's modified time
+        var began: Double = 0, last: Double = 0       // its own prompt's and last entry's times
         var verdict = "", reason = ""
         var headline = ""                             // one line saying what it did, from its report
         var tokens: Double = 0
+        var model = "", calls = 0, lastTool = ""
     }
 
     private struct MetaCache { var mtime: Date; var agent: Agent }
-    private struct FileCache { var mtime: Date; var start: Double; var verdict: String; var reason: String; var headline: String }
-    private struct TokCache { var offset: UInt64; var total: Double; var recent: [String: Double] }
+    private struct FileCache { var mtime: Date; var start: Double; var verdict: String; var reason: String; var headline: String; var began: Double; var last: Double }
+    private struct TokCache { var offset: UInt64; var total: Double; var recent: [String: Double]; var calls = 0; var lastTool = ""; var model = "" }
     private var metas: [String: MetaCache] = [:]       // meta.json path
     private var files: [String: FileCache] = [:]       // agent .jsonl path
     private var toks: [String: TokCache] = [:]
-    private var textCache: [String: (Date, String)] = [:]
+    private var parsedCache: [String: (Date, Any)] = [:]   // markdown path -> what was read from it
     private let rulesURL: URL
     private var agentIndex: [String: Agent] = [:]     // last read's agents, for trace lookups
     private let tracer = AgentTracer()
@@ -67,22 +71,36 @@ final class TopicReader {
 
     /// Topics from the lanes files under `roots` and the tagged agents of `chats`, plus the cross-chat
     /// "needs you" list and the chats that ran tagged agents (the caller keeps those in later scans
-    /// whatever their age). Cheap when nothing changed.
-    func read(_ chats: [ChatRef], roots: [String]) -> (topics: [[String: Any]], needs: [[String: Any]], tagged: Set<String>) {
+    /// whatever their age). `agents` is each chat's own untagged agents, running first, for its tile
+    /// (tagged ones are already on it as lanes). Cheap when nothing changed.
+    func read(_ chats: [ChatRef], roots: [String]) -> (topics: [[String: Any]], needs: [[String: Any]], tagged: Set<String>, agents: [String: [[String: Any]]]) {
         let now = Date().timeIntervalSince1970
         var agents: [Agent] = []
+        var plain: [Agent] = []                       // untagged, running or finished in the last day
         var aliveOf: [String: Bool] = [:], rootOf: [String: String] = [:]
         for c in chats {
             aliveOf[c.id] = c.alive
             rootOf[c.id] = TopicReader.repoRoot(c.cwd)
             var mine = loadAgents(c)
-            // Only chats that ran tagged lane agents get their agent transcripts read.
-            guard mine.contains(where: { !$0.topic.isEmpty }) else { continue }
-            for i in mine.indices { fillFromTranscript(&mine[i]) }
-            agents += mine
+            // A chat that ran tagged lane agents gets every agent transcript read; any other chat
+            // only the recent ones, for its tile.
+            let tagged = mine.contains { !$0.topic.isEmpty }
+            for i in mine.indices where tagged || recent(mine[i], now: now) { fillFromTranscript(&mine[i]) }
+            plain += mine.filter { $0.topic.isEmpty && $0.depth <= 1 && now - $0.last < TopicReader.tileAgentsFor }
+            if tagged { agents += mine }
         }
         let byId = Dictionary(agents.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        agentIndex = byId
+        agentIndex = byId.merging(plain.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let tiles = Dictionary(grouping: plain, by: { $0.chat }).mapValues { list in
+            list.sorted { ($0.finished ? 0 : 1, $0.began) > ($1.finished ? 0 : 1, $1.began) }
+                .prefix(TopicReader.tileAgentsMax).map { a -> [String: Any] in
+                    var r = TopicReader.row(a, alive: aliveOf[a.chat] == true, now: now)
+                    // Whole minutes while running, so the page redraws once a minute and not every tick.
+                    r["duration"] = a.finished ? a.last - a.began : ((now - a.began) / 60).rounded(.down) * 60
+                    r["start"] = a.began * 1000
+                    return r
+                }
+        }
 
         // Depth-1 ancestor of every agent, for the token roll-up.
         func top(_ a: Agent) -> String {
@@ -172,7 +190,12 @@ final class TopicReader {
             ])
         }
         topics.sort { ($0["last"] as? Double ?? 0) > ($1["last"] as? Double ?? 0) }
-        return (topics, needs, tagged)
+        return (topics, needs, tagged, tiles)
+    }
+
+    private func recent(_ a: Agent, now: Double) -> Bool {
+        guard let mt = (try? FileManager.default.attributesOfItem(atPath: a.file.path))?[.modificationDate] as? Date else { return false }
+        return now - mt.timeIntervalSince1970 < TopicReader.tileAgentsFor
     }
 
     // MARK: Lanes
@@ -288,7 +311,7 @@ final class TopicReader {
             "id": a.id, "headline": a.headline,
             "description": a.lane == "*" ? stripTag(a.description) : a.description,
             "stage": a.stageText.isEmpty ? short(a.type) : a.stageText, "type": a.type,
-            "status": status(a, alive: alive),
+            "status": status(a, alive: alive), "model": a.model, "calls": a.calls, "lastTool": a.lastTool,
             "tokens": a.tokens, "duration": (a.finished ? a.end : now) - a.start, "start": a.start * 1000,
         ]
     }
@@ -370,25 +393,35 @@ final class TopicReader {
         guard let mt = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date else { return }
         a.end = mt.timeIntervalSince1970
         if let f = files[path], f.mtime == mt {
-            a.start = f.start; a.verdict = f.verdict; a.reason = f.reason; a.headline = f.headline
+            a.start = f.start; a.verdict = f.verdict; a.reason = f.reason; a.headline = f.headline; a.began = f.began; a.last = f.last
         } else {
             var start = files[path]?.start ?? 0
             if start == 0, let head = readChunk(a.file, max: 16 * 1024, fromEnd: false) {
                 start = TopicReader.firstTimestamp(head) ?? mt.timeIntervalSince1970
             }
+            // An agent's file opens with entries copied from the chat, minutes older than its prompt.
+            var began = files[path]?.began ?? 0
+            if began == 0 { began = readChunk(a.file, max: 512 * 1024, fromEnd: false).flatMap(TopicReader.firstPromptTime) ?? start }
             var verdict = "", reason = "", headline = ""
+            // The last entry's own time: reopening a chat touches its agents' files.
+            var last = mt.timeIntervalSince1970
             if a.finished || a.depth == 1, let tail = readChunk(a.file, max: 256 * 1024, fromEnd: true) {
+                last = TopicReader.lastTimestamp(tail) ?? last
                 let report = TopicReader.finalReport(tail)
                 (verdict, reason) = TopicReader.verdict(report, integrator: a.type == "integrator")
                 if a.finished { headline = agentHeadline(report, type: a.type) }
             }
-            files[path] = FileCache(mtime: mt, start: start, verdict: verdict, reason: reason, headline: headline)
-            a.start = start; a.verdict = verdict; a.reason = reason; a.headline = headline
+            files[path] = FileCache(mtime: mt, start: start, verdict: verdict, reason: reason, headline: headline, began: began, last: last)
+            a.began = began; a.last = last; a.start = start; a.verdict = verdict; a.reason = reason; a.headline = headline
         }
         a.tokens = tokens(a.file)
+        if let t = toks[path] { a.calls = t.calls; a.lastTool = t.lastTool; a.model = t.model }
     }
 
+    private static let toolUseTag = Data(#""type":"tool_use""#.utf8)
+
     /// Weighted tokens in one agent file, read incrementally (same weighting as the chat totals).
+    /// The same pass counts its tool calls and notes the last tool and the model.
     private func tokens(_ url: URL) -> Double {
         guard let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? UInt64 else { return 0 }
         var t = toks[url.path] ?? TokCache(offset: 0, total: 0, recent: [:])
@@ -399,6 +432,16 @@ final class TopicReader {
         guard let data = try? h.read(upToCount: Int(min(size - t.offset, 64 * 1024 * 1024))),
               let lastNL = data.lastIndex(of: 0x0A) else { return t.total }
         for line in data[data.startIndex..<lastNL].split(separator: 0x0A) {
+            if line.range(of: TopicReader.toolUseTag) != nil,
+               let d = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any], d["type"] as? String == "assistant",
+               let msg = d["message"] as? [String: Any] {
+                if let m = msg["model"] as? String { t.model = m }
+                for b in msg["content"] as? [[String: Any]] ?? [] where b["type"] as? String == "tool_use" {
+                    t.calls += 1
+                    let tool = (b["name"] as? String ?? "").components(separatedBy: "__").last ?? ""
+                    if tool != "SubagentHandback" { t.lastTool = tool }   // its report, not work
+                }
+            }
             guard let u = ChatIndex.usage(from: line) else { continue }
             let before = t.recent[u.id] ?? 0
             if u.weight > before { t.total += u.weight - before; t.recent[u.id] = u.weight }
@@ -414,6 +457,16 @@ final class TopicReader {
         let s = text[r].dropFirst(13).dropLast()
         let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return f.date(from: String(s))?.timeIntervalSince1970
+    }
+
+    static func firstPromptTime(_ text: String) -> Double? {
+        jsonLines(text).first { $0["type"] as? String == "user" }.flatMap { $0["timestamp"] as? String }.flatMap { firstTimestamp("\"timestamp\":\"\($0)\"") }
+    }
+
+    static func lastTimestamp(_ text: String) -> Double? {
+        guard let r = text.range(of: #""timestamp":""#, options: .backwards) else { return nil }
+        let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f.date(from: String(text[r.upperBound...].prefix(24)))?.timeIntervalSince1970
     }
 
     /// The agent's final report: its last text reply, or the message it handed back.
@@ -455,11 +508,13 @@ final class TopicReader {
 
     // MARK: Markdown
 
-    private func text(_ url: URL) -> String? {
+    /// `parse` of the file's text, redone only when the file changes; nil if there is no file.
+    /// Each path must always be read with the same `parse`.
+    private func parsed<T>(_ url: URL, _ parse: (String) -> T) -> T? {
         guard let m = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date else { return nil }
-        if let (cm, t) = textCache[url.path], cm == m { return t }
-        let t = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-        textCache[url.path] = (m, t)
+        if let (cm, v) = parsedCache[url.path], cm == m, let t = v as? T { return t }
+        let t = parse((try? String(contentsOf: url, encoding: .utf8)) ?? "")
+        parsedCache[url.path] = (m, t)
         return t
     }
 
@@ -492,8 +547,11 @@ final class TopicReader {
     }
 
     private func questions(root: String, topic: String) -> (open: Int, total: Int) {
-        guard !root.isEmpty, let md = text(URL(fileURLWithPath: root).appendingPathComponent("questions/\(topic).md"))
-        else { return (0, 0) }
+        guard !root.isEmpty else { return (0, 0) }
+        return parsed(URL(fileURLWithPath: root).appendingPathComponent("questions/\(topic).md"), TopicReader.countQuestions) ?? (0, 0)
+    }
+
+    private static func countQuestions(_ md: String) -> (open: Int, total: Int) {
         let rows = TopicReader.tableRows(md, columns: ["answer"])
         let open = rows.filter { r in
             let a = r.first { $0.key.hasPrefix("answer") }?.value ?? ""
@@ -508,8 +566,11 @@ final class TopicReader {
     }
 
     private func problems(root: String, topic: String) -> (answered: Int, total: Int) {
-        guard !root.isEmpty, let md = text(URL(fileURLWithPath: root).appendingPathComponent("learning/problems/\(topic).md"))
-        else { return (0, 0) }
+        guard !root.isEmpty else { return (0, 0) }
+        return parsed(URL(fileURLWithPath: root).appendingPathComponent("learning/problems/\(topic).md"), TopicReader.countProblems) ?? (0, 0)
+    }
+
+    private static func countProblems(_ md: String) -> (answered: Int, total: Int) {
         let marker = "**Answer (after landing):**"
         let lines = md.components(separatedBy: "\n")
         var total = 0, answered = 0
@@ -528,11 +589,15 @@ final class TopicReader {
     }
 
     private func rules(topic: String) -> [[String: String]] {
-        guard let md = text(rulesURL) else { return [] }
-        return TopicReader.tableRows(md, columns: ["id", "status", "origin"]).compactMap { r in
+        (parsed(rulesURL, TopicReader.candidateRules) ?? []).filter { $0["origin"]!.hasPrefix("\(topic)/") }
+    }
+
+    /// Every rule still waiting for a decision, whatever its topic.
+    private static func candidateRules(_ md: String) -> [[String: String]] {
+        tableRows(md, columns: ["id", "status", "origin"]).compactMap { r in
             let status = (r["status"] ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "`* "))
             let origin = (r["origin"] ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "`* "))
-            guard status.lowercased() == "candidate", origin.hasPrefix("\(topic)/") else { return nil }
+            guard status.lowercased() == "candidate" else { return nil }
             let never = r.first { $0.key.hasPrefix("never") }?.value ?? ""
             return ["id": r["id"] ?? "", "never": never, "origin": origin]
         }

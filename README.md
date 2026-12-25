@@ -15,6 +15,9 @@ You can also search every prompt you've typed, in every chat, to find a chat by 
 Each tile shows the tokens the chat used in the last 5 hours and, once it gets large, how much context
 it re-reads on every message. A busy chat can be paused and resumed.
 
+A chat's tile lists the subagents it is running, and those that finished in the last 10 minutes. Click one to
+see how it worked.
+
 Subagents show up two levels deep. If you tag your agents, the board draws each planned lane as a
 dependency graph with its builder, reviewer, verifier and integrator steps, and lists stuck lanes in
 a "Needs you" strip. Click any agent run to see what it did, step by step. See [docs/lanes.md](docs/lanes.md).
@@ -69,6 +72,7 @@ right-click it and choose **Open** the first time.
 | Click a tile | Open the chat in Claude (or its topic view if it runs lanes) |
 | Click `ctx 250k` on a tile | Open the chat with `/checkpoint` copied, ready to paste (see below) |
 | `ref` on a search result | Copy a one-line pointer to that chat, to paste into another chat |
+| Click an agent row on a tile | Show how that agent worked; `+N more agents` lists the chat's agents from the last day |
 | Click an agent run in the topic view | Show its trace: what its calls were for, phases over time, every step |
 | ⌘Q | Quit, and resume anything the board paused |
 
@@ -96,13 +100,14 @@ have one, use `/compact` instead. The board never types into Claude itself.
 
 ## How it works
 
-Every 2 seconds it reads local files. It doesn't make network calls or model calls, so it costs no tokens.
+It reads local files every 2 seconds while you use the board, every 6 while it's only in view, and every 10
+while it's hidden or covered. Coming back to it checks at once. It doesn't make network calls or model calls, so it costs no tokens.
 
 | Source | Path | Used for |
 |---|---|---|
 | Desktop session files | `~/Library/Application Support/Claude/claude-code-sessions/…/local_*.json` | Title, folder, unread, running, recap, parent chat |
 | Claude Code transcripts | `~/.claude/projects/<project>/<id>.jsonl` | Your prompts (search), token usage, background tasks, open turn |
-| Subagent transcripts | `~/.claude/projects/<project>/<id>/subagents/agent-*.jsonl` + `.meta.json` | Agent type, depth, parent, verdicts, tokens |
+| Subagent transcripts | `~/.claude/projects/<project>/<id>/subagents/agent-*.jsonl` + `.meta.json` | Agent type, depth, parent, verdicts, tokens, model, tool calls |
 | Desktop config | `~/Library/Application Support/Claude/claude_desktop_config.json` | Sidebar section names |
 | Process table | `ps` | Which chat has a live `claude` process, and whether it's paused |
 
@@ -152,12 +157,12 @@ open "Sessions Board.app" --args --demo "$PWD/demo-fixture" <local_… session i
 
 | File | Job |
 |---|---|
-| `main.swift` | Window, 2s refresh, messages to and from the page, ⌥Space, Open at Login, debug flags |
+| `main.swift` | Window, 2–10s refresh, messages to and from the page, ⌥Space, Open at Login, debug flags |
 | `Reader.swift` | Reads the desktop session files: unread, running, background tasks, sections, sub-chats |
 | `ChatIndex.swift` | Incremental transcript index: prompts for search, weighted token usage |
 | `Processes.swift` | Finds each chat's `claude` process; pause / resume |
 | `Search.swift` | Word-start keyword search and ranking |
-| `TopicReader.swift` | Lanes: plans, agent meta files, verdicts, waves, needs-you rules |
+| `TopicReader.swift` | Lanes: plans, agent meta files, verdicts, waves, needs-you rules; each chat's own agents |
 | `AgentTrace.swift` | Agent traces: sorts each tool call by purpose, finds phases, writes the one-line run summary |
 | `index.html` | The whole UI |
 | `build.sh` | `swiftc` → `Sessions Board.app`, signed ad hoc |

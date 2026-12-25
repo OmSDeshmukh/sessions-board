@@ -97,6 +97,7 @@ final class Board {
         let roots = Set(sessions.compactMap { $0["cwd"] as? String }.filter { !$0.isEmpty })
         let r = topicReader.read(refs, roots: Array(roots))
         (topics, needs) = (r.topics, r.needs)
+        var agentsOf = r.agents
         // Checkpoint reminders: chats active in the last 24h re-reading 400k+ on every message.
         let dayAgo = now.timeIntervalSince1970 * 1000 - 86_400_000
         for s in sessions where (s["ctx"] as? Double ?? 0) >= Board.checkpointAt && (s["activity"] as? Double ?? 0) > dayAgo {
@@ -107,6 +108,11 @@ final class Board {
         if let d = demo {
             let x = d.reader.read([d.ref], roots: [d.ref.cwd])
             topics += x.topics; needs += x.needs
+            agentsOf.merge(x.agents) { $1 + $0 }
+        }
+        sessions = sessions.map { s in
+            guard let list = agentsOf[s["id"] as? String ?? ""] else { return s }
+            var c = s; c["agents"] = list; return c
         }
     }
 
@@ -135,10 +141,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     var window: NSWindow!
     var web: WKWebView!
     let board = Board()
-    let work = DispatchQueue(label: "sessions-board.work")
+    // .workItem: free each check's temporary data when it ends. Without it the app grew to 20 GB in 20 h.
+    let work = DispatchQueue(label: "sessions-board.work", autoreleaseFrequency: .workItem)
     var traceId = ""                          // agent whose trace the topic view has open; touched only on `work`
     var queries: [String: String] = [:]      // "filter" | "picker" -> query; touched only on `work`
     var timer: Timer?
+    var ticking = false                       // a check is running; touched only on the main thread
+    var lastTick = -Double.infinity           // uptime when the last check began; touched only on the main thread
     var pageReady = false
     var hotKeyRef: EventHotKeyRef?
     var hotKeyOK = false
@@ -188,14 +197,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     func webView(_ w: WKWebView, didFinish nav: WKNavigation!) {
         pageReady = true
         tick()
-        timer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in self?.tick() }
+        timer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+            // The 0.5 allows for a timer that fires slightly early.
+            if let self, ProcessInfo.processInfo.systemUptime - self.lastTick >= self.interval - 0.5 { self.tick() }
+        }
+        for n in [NSApplication.didBecomeActiveNotification, NSWindow.didChangeOcclusionStateNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(cameBack), name: n, object: nil)
+        }
     }
 
-    /// Every 2s: re-read state, index up to 60 MB of new transcript text, redraw.
+    /// Seconds between checks: 2 while you use the board, 6 while it is only in view, 10 while it is
+    /// hidden or covered (the Dock badge still updates). A check costs ~0.4 s of processor time.
+    var interval: Double { !window.occlusionState.contains(.visible) ? 10 : NSApp.isActive ? 2 : 6 }
+
+    // Back in view or in front: check now instead of waiting out the longer interval.
+    @objc func cameBack() { if pageReady, window.occlusionState.contains(.visible) { tick() } }
+
+    /// Re-read state, index up to 60 MB of new transcript text, redraw.
+    /// Skipped while the last check is still going: queued-up checks never let the app catch up or quit.
     func tick() {
+        if ticking { return }
+        ticking = true
+        lastTick = ProcessInfo.processInfo.systemUptime
         work.async { [self] in
             board.refresh(budget: 60 * 1024 * 1024)
             push()
+            DispatchQueue.main.async { self.ticking = false }
         }
     }
 
@@ -384,7 +411,7 @@ if let i = args.firstIndex(of: "--trace"), i + 1 < args.count {
         t = r.trace(args[i + 1]) ?? ["error": "agent not found in fixture"]
     } else {
         let b = Board(); b.refresh(budget: 0)
-        t = b.trace(args[i + 1]) ?? ["error": "agent not found among tagged lane chats"]
+        t = b.trace(args[i + 1]) ?? ["error": "agent not found (tagged lane chats, or any chat's agents from the last day)"]
     }
     print(String(decoding: try! JSONSerialization.data(withJSONObject: t, options: [.prettyPrinted, .sortedKeys]), as: UTF8.self))
     exit(0)

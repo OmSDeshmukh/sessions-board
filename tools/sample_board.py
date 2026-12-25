@@ -23,9 +23,17 @@ def chat(id, title, mins_ago, **kw):
     s.update(kw)
     return s
 
+def agent(id, description, mins_ago, status="running", **kw):
+    a = dict(id=id, description=description, type="general-purpose", stage="general-purpose", status=status,
+             headline="", model="claude-sonnet-5-6", calls=12, lastTool="Bash", tokens=9e4,
+             start=now - mins_ago * MIN, duration=(mins_ago if status == "running" else mins_ago - 2) * 60)
+    a.update(kw)
+    return a
+
 sessions = [
     chat("local_perm", "Refactor auth middleware", 3, section="Backend", folder="api", proc=True,
-         permission="Bash", lastPrompt="Split the session check out of the auth middleware", u1=3.1e5, u5=9e5, ud=1.2e6),
+         permission="Bash", lastPrompt="Split the session check out of the auth middleware", u1=3.1e5, u5=9e5, ud=1.2e6,
+         agents=[agent(f"b{i}", d, 5) for i, d in enumerate(["Map auth call sites", "Read session tests", "Find token helpers", "Check API docs"])]),
     chat("local_ask", "Pick a chart library", 9, section="Dashboard", folder="web", unread=True,
          category="blocked", needsAction="Recharts or ECharts? Both fit; ECharts handles 100k points better."),
     chat("local_review", "Fix flaky checkout test", 22, section="Backend", folder="api", unread=True,
@@ -35,7 +43,8 @@ sessions = [
     chat("local_fixture", "Build todo-app v2", 1, section="Todo app", folder="todo-app", proc=True, running=True,
          lastPrompt="Run lanes A to F from the plan; ping me if a verifier fails", u1=1.9e6, u5=5.2e6, ud=6.1e6, ctx=4.3e5, turnStart=now - 48 * MIN),
     chat("local_db", "Migrate DB to Postgres 17", 2, section="Backend", folder="api", proc=True, running=True,
-         lastPrompt="Write the migration and a rollback, then run it against staging", u1=8.4e5, u5=2.1e6, ud=2.4e6, ctx=2.4e5, turnStart=now - 12 * MIN),
+         lastPrompt="Write the migration and a rollback, then run it against staging", u1=8.4e5, u5=2.1e6, ud=2.4e6, ctx=2.4e5, turnStart=now - 12 * MIN,
+         agents=[agent("a1", "Check extension support", 4), agent("a2", "List breaking changes", 9, "done")]),
     chat("local_slow", "Investigate slow orders query", 6, section="Backend", folder="api", proc=True,
          running=True, parent="local_db", lastPrompt="Why does /orders take 3s on staging?", u1=2.2e5, u5=3e5, ud=3e5, turnStart=now - 6 * MIN),
     chat("local_bg", "Dev servers", 14, section="Todo app", folder="todo-app", proc=True,

@@ -230,6 +230,28 @@ mark { background: color-mix(in oklch, var(--warn) 45%, transparent); color: inh
 .ld { width: 7px; height: 7px; flex: none; background: var(--s); }
 .ld.s-waiting { background: transparent; outline: 1px solid var(--s); outline-offset: -1px; }
 
+/* Agents a chat started itself (untagged): running ones, then those that just finished. */
+.ags { flex: none; display: flex; flex-direction: column; gap: 1px; margin: 0 -4px; }
+.ag { display: flex; align-items: center; gap: 5px; min-width: 0; padding: 1px 4px; font-size: 11px; line-height: 1.35; cursor: pointer; }
+.ag:hover { background: color-mix(in oklch, var(--fg) 8%, transparent); }
+.ag i { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--v); }
+.ag .an { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ag .at { flex: none; font-family: var(--mono); font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ag.over, .ag.over .an { color: var(--muted); }
+/* The more rows, the less text: whole lines only. A question or a search hit always keeps its line. */
+.has-ag .title, .has-ag .detail { flex: none; }
+.has-ag .title { -webkit-line-clamp: 2; }
+.has-ag .detail { -webkit-line-clamp: 1; }
+.body.ag2 { gap: 2px; }
+.body.ag3 { gap: 3px; }
+.ag2 .ag, .ag3 .ag { line-height: 1.2; }
+.ag3 .detail:not(.ask, .snip) { display: none; }
+.ag3:has(.ask, .snip) .title { -webkit-line-clamp: 1; }
+/* A context figure takes a second usage line, so the text gives up more room to the rows. */
+.has-ag:has(+ .use .ctx) { gap: 2px; padding-top: 6px; padding-bottom: 2px; }
+.has-ag:has(+ .use .ctx) .title { -webkit-line-clamp: 1; }
+.has-ag:has(+ .use .ctx) .detail:not(.ask, .snip) { display: none; }
+
 /* Needs you: a little larger than the other strips, nothing louder. */
 .needsbar { gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--border); }
 .needsbar .label { color: var(--danger); white-space: nowrap; flex: none; font-size: 11px; margin-right: 4px; }
@@ -357,7 +379,7 @@ mark { background: color-mix(in oklch, var(--warn) 45%, transparent); color: inh
 <script>
 const native = msg => { try { window.webkit.messageHandlers.board.postMessage(msg); } catch (e) { console.log(msg); } };
 let state = { sessions: [], topics: [], needs: [], pins: [], now: Date.now(), hits: {}, indexing: false, hotkey: "" };
-let view = null;          // null = board (View 1); { topic, lane } = one topic (View 2)
+let view = null;          // null = board (View 1); { topic, lane } = one topic (View 2); { chat, agent } = one chat's agents
 let lastKey = "";
 let pickSel = 0;
 let sel = 0;              // keyboard selection among tiles on the board
@@ -465,6 +487,21 @@ function laneRows(s) {
   }).join("");
 }
 
+// The chat's own agents: running ones, then any that finished in the last 10 minutes. Three rows;
+// "+N more" opens the full list. A click on a row opens how that agent worked.
+const JUST = 10 * 60000, AG_ROWS = 3;
+const agEnd = a => a.start + (a.duration || 0) * 1000;
+const agTip = a => [a.description, [short(a.type), (a.model || "").replace(/^claude-/, ""), a.status].filter(Boolean).join(" · "),
+  `${a.calls || 0} tool call${a.calls === 1 ? "" : "s"}${a.lastTool ? `, last ${a.lastTool}` : ""} · ${fmtTok(a.tokens || 0)} tok`, "Click: how it worked"].join("\n");
+function agentRows(s) {
+  const list = (s.agents || []).filter(a => a.status === "running" || state.now - agEnd(a) < JUST);
+  if (!list.length) return "";
+  const shown = list.length > AG_ROWS ? list.slice(0, AG_ROWS - 1) : list, rest = list.length - shown.length;
+  return `<div class="ags">` + shown.map(a =>
+    `<div class="ag ${vcls(a.status)}${a.status === "running" ? "" : " over"}" role="button" tabindex="0" data-agent="${esc(a.id)}" data-chat="${esc(s.id)}" title="${esc(agTip(a))}"><i></i><span class="an">${esc((a.description || "").replace(/^\[[^\]]*\]\s*/, "") || short(a.type))}</span><span class="at">${a.status === "running" ? fmtDur(a.duration || 0) : esc(a.status)}</span></div>`).join("")
+    + (rest ? `<div class="ag over" role="button" tabindex="0" data-agent="" data-chat="${esc(s.id)}" title="All of this chat's agents from the last day"><span class="an">+${rest} more agents</span></div>` : "") + `</div>`;
+}
+
 // Context the chat re-reads on every message. Yellow past 200k, red past 400k; "cold" when the
 // prompt cache has expired (1h idle), so the next message re-caches all of it. Click: /checkpoint.
 function ctxChip(s) {
@@ -480,8 +517,12 @@ function tile(s, pins, hit) {
   const pinned = pins.has(s.id);
   const k = kind(s, pinned);
   const ask = s.permission ? `Waiting for you to approve ${toolName(s.permission)}` : s.unread && s.needsAction;
-  const bg = !s.running && (s.background || []).length
-    ? (s.background.length > 1 ? `${s.background.length} background tasks: ` : "Background: ") + s.background.join(" · ") : "";
+  const ags = agentRows(s);
+  // Agents have rows of their own; the text names only the other background work.
+  const named = new Set((s.agents || []).map(a => a.description));
+  const tasks = (s.background || []).filter(b => !named.has(b));
+  const bg = !s.running && tasks.length
+    ? (tasks.length > 1 ? `${tasks.length} background tasks: ` : "Background: ") + tasks.join(" · ") : "";
   const q = query();
   let body;
   if (hit && hit.snip) body = `<div class="detail snip">You said: ${mark(esc(hit.snip), q)}</div>`;
@@ -509,10 +550,11 @@ function tile(s, pins, hit) {
   return `<div class="tile ${k.cls}${pinned ? " pinned" : ""}${s.parent ? " child" : ""}${danger ? " danger" : ""}" role="button" tabindex="0" data-id="${esc(s.id)}"${tps.length ? ` data-topic="${esc(tps[0].topic)}"` : ""} data-fam="${esc(familyOf(s))}" title="${esc(s.title)}">
     <div class="band label">${working(s) ? '<span class="pulse"></span>' : ""}<span>${s.parent ? "↳ " : ""}${k.label}</span>${s.unread && busy(s) ? '<span class="dot" title="Unread"></span>' : ""}${s.running && s.turnStart ? `<span class="time" title="This turn started at ${hhmm(s.turnStart)}">${fmtDur((state.now - s.turnStart) / 1000)}</span>` : `<span class="time">${hhmm(s.activity)}</span>`}${pp}</div>
     ${share > 0 ? `<div class="ubar" title="${Math.round(share)}% of all usage in the last 5h"><i style="width:${Math.max(2, share).toFixed(1)}%"></i></div>` : ""}
-    <div class="body">
+    <div class="body${ags ? ` has-ag ag${ags.split('class="ag ').length - 1}` : ""}">
       <div class="title">${q ? mark(esc(s.title), q) : esc(s.title)}</div>
       ${body}
       ${lanes}
+      ${ags}
       ${rel ? `<div class="rels">${rel}</div>` : ""}
     </div>
     ${use ? `<div class="use">${use}</div>` : ""}
@@ -531,6 +573,13 @@ function draw() {
   let html;
   drawNeeds(q);
   if (q) view = null;
+  const vc = view && view.chat ? byId.get(view.chat) : null;
+  if (vc) {
+    $("main").innerHTML = agentsView(vc);
+    drawRecent("x");
+    drawCounts();
+    return;
+  }
   const vt = view && (state.topics || []).find(t => t.topic === view.topic);
   if (view && !vt) view = null;
   if (vt) {
@@ -620,6 +669,22 @@ function drawNeeds(q) {
     + (gs.length > 5 ? `<button class="chip more" data-more>${needsAll ? "Show fewer" : `+${gs.length - 5} more`}</button>` : "");
 }
 
+const arow = a => `<li data-run="${esc(a.id)}" title="Show how this agent worked"><span class="ad" title="${esc(a.description)}">${esc(a.description)}</span><span class="am">${esc(a.stage)}</span><span class="stchip ${vcls(a.status)}">${esc(a.status)}</span><span class="am">${fmtTok(a.tokens || 0)} · ${fmtDur(a.duration || 0)}</span></li>`;
+
+// One chat's own agents from the last day, and the trace of the one you clicked.
+function agentsView(s) {
+  const list = s.agents || [], live = list.filter(a => a.status === "running").length;
+  return `<div class="topic-head">
+      <button class="btn label" data-back="1" title="Back to the board (Esc)">← Board</button>
+      <span class="name">${esc(s.title)}</span>
+      <span class="meta">${live} running · ${list.length} agent${list.length === 1 ? "" : "s"} in the last day</span>
+      <span class="spacer"></span>
+      <button class="btn label" data-open="${esc(s.id)}">Open chat ↗</button>
+    </div>
+    ${list.length ? `<ul class="alist">${list.map(arow).join("")}</ul>` : `<div class="empty">No agents in the last day.</div>`}
+    ${traceSection()}`;
+}
+
 // View 2: the lane DAG by waves, the selected lane's stage chain, then the topic's loose ends.
 function topicView(t) {
   const nodes = t.nodes || [];
@@ -654,7 +719,6 @@ function topicView(t) {
 
   const q = t.questions || {}, p = t.problems || {};
   const rules = (t.rules || []).map(r => `<li><span class="am">${esc(r.id)}</span><span class="ad" title="${esc(r.never)}">Never ${esc(r.never)}</span><span class="am">${esc(r.origin)}</span></li>`).join("");
-  const arow = a => `<li data-run="${esc(a.id)}" title="Show how this agent worked"><span class="ad" title="${esc(a.description)}">${esc(a.description)}</span><span class="am">${esc(a.stage)}</span><span class="stchip ${vcls(a.status)}">${esc(a.status)}</span><span class="am">${fmtTok(a.tokens || 0)} · ${fmtDur(a.duration || 0)}</span></li>`;
   const chats = (t.chats || []).map(id => byId.get(id)).filter(Boolean);
   return `<div class="topic-head">
       <button class="btn label" data-back="1" title="Back to the board (Esc)">← Board</button>
@@ -825,6 +889,8 @@ $("main").addEventListener("click", e => {
   if (e.target.closest("[data-closetrace]")) { closeTrace(); draw(); return; }
   const grp = e.target.closest("[data-grp]");
   if (grp) { const k = grp.dataset.grp; openGroups.has(k) ? openGroups.delete(k) : openGroups.add(k); draw(); return; }
+  const ag = e.target.closest("[data-agent]");
+  if (ag) { view = { chat: ag.dataset.chat, agent: "" }; if (ag.dataset.agent) openTrace(ag.dataset.agent); else draw(); $("main").scrollTop = 0; return; }
   const run = e.target.closest("[data-run]");
   if (run) { openTrace(run.dataset.run); return; }
   const node = e.target.closest(".node[data-lane]");

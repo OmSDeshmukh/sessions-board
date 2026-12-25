@@ -37,7 +37,7 @@ final class TopicReader {
         let id: String, chat: String, file: URL
         var type = "", description = "", depth = 1, parent = "", finished = false
         var topic = "", lane = "", stageText = ""     // from the tag; lane "*" = topic-wide
-        var start: Double = 0, end: Double = 0        // epoch seconds; end = the file's modified time
+        var start: Double = 0, end: Double = 0        // epoch seconds; end = its last entry's time
         var began: Double = 0, last: Double = 0       // its own prompt's and last entry's times
         var verdict = "", reason = ""
         var headline = ""                             // one line saying what it did, from its report
@@ -339,8 +339,10 @@ final class TopicReader {
                 return Node(id: id, title: x["title"] as? String ?? "", actionFile: x["actionFile"] as? String ?? "",
                             dependsOn: x["dependsOn"] as? [String] ?? [])
             }
-            if let old = map[t], old.mtime > mt { continue }
-            map[t] = LanesInfo(nodes: nodes, file: "actions/\(n)", mtime: mt)
+            // The plan's own "updated" time, if it has one, outlives a clone or a copy.
+            let age = (j["updated"] as? String).flatMap { ISO8601DateFormatter().date(from: $0)?.timeIntervalSince1970 } ?? mt
+            if let old = map[t], old.mtime > age { continue }
+            map[t] = LanesInfo(nodes: nodes, file: "actions/\(n)", mtime: age)
         }
         lanesCache[dir.path] = (stamp, map)
         return map
@@ -391,7 +393,6 @@ final class TopicReader {
     private func fillFromTranscript(_ a: inout Agent) {
         let path = a.file.path
         guard let mt = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date else { return }
-        a.end = mt.timeIntervalSince1970
         if let f = files[path], f.mtime == mt {
             a.start = f.start; a.verdict = f.verdict; a.reason = f.reason; a.headline = f.headline; a.began = f.began; a.last = f.last
         } else {
@@ -414,6 +415,7 @@ final class TopicReader {
             files[path] = FileCache(mtime: mt, start: start, verdict: verdict, reason: reason, headline: headline, began: began, last: last)
             a.began = began; a.last = last; a.start = start; a.verdict = verdict; a.reason = reason; a.headline = headline
         }
+        a.end = a.last                                // not the file's date: git and reopening a chat change it
         a.tokens = tokens(a.file)
         if let t = toks[path] { a.calls = t.calls; a.lastTool = t.lastTool; a.model = t.model }
     }

@@ -1,1 +1,1 @@
-{"topic": "notes-sync", "nodes": [{"id": "X", "title": "Sync engine", "actionFile": "", "dependsOn": []}, {"id": "Y", "title": "Conflict view", "actionFile": "", "dependsOn": ["X"]}]}
+{"updated": "2026-11-25T13:00:00Z", "topic": "notes-sync", "nodes": [{"id": "X", "title": "Sync engine", "actionFile": "", "dependsOn": []}, {"id": "Y", "title": "Conflict view", "actionFile": "", "dependsOn": ["X"]}]}

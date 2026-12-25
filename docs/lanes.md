@@ -21,6 +21,8 @@ back to `<repo>`.
 ```
 
 - If several files name the same topic, the newest file wins.
+- Optional `"updated": "2026-11-25T13:00:00Z"` (next to `topic`) sets the plan's age. Without it, the board
+  uses the file's modified date, which a git clone resets.
 - Waves aren't stored. The board computes them: a lane's wave is 1 + the deepest wave among its
   dependencies.
 

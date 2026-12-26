@@ -25,21 +25,23 @@
   --mono: "Geist Mono", "SF Mono", ui-monospace, Menlo, monospace;
   color-scheme: light dark;
 }
+/* Dark mode takes its surfaces and text from the "Warm Charcoal" terminal theme; state colours are muted to match. */
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: oklch(0.13 0.005 260);
-    --card: oklch(0.17 0.005 260);
-    --border: oklch(0.28 0.01 260);
-    --fg: oklch(0.93 0.005 260);
-    --muted: oklch(0.62 0.01 260);
-    --band-fg: #000;
-    --t-running: oklch(0.65 0.12 250);
-    --t-input:   oklch(0.72 0.22 340);
-    --t-review:  oklch(0.72 0.19 155);
-    --t-done:    oklch(0.82 0.01 260);
-    --warn:      oklch(0.78 0.15 80);
-    --t-pinned:  oklch(0.68 0.18 290);
-    --t-plain:   oklch(0.55 0.02 260);
+    --bg: #171615;
+    --card: #201e1c;
+    --border: #393530;
+    --fg: #f0e8da;
+    --muted: #afa79c;
+    --band-fg: #171615;
+    --t-running: #8fa3b8;
+    --t-input:   #d08a6e;
+    --t-review:  #9db08a;
+    --t-done:    #ccc3b5;
+    --warn:      #d2ab62;
+    --t-pinned:  #a99bb0;
+    --t-plain:   #8a8277;
+    --mono: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, monospace;
   }
 }
 * { box-sizing: border-box; }
